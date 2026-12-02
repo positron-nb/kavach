@@ -70,6 +70,9 @@ signing key; deeper or unusual encodings.
 
 ## 8. Threats to validity
 
-Replay attacks are maximal (always attempted) but scripted; live runs use one small model and few repeats. Our red
-team was written by the same team that wrote the defence, so it under-represents attacks we did not think of; the
-judges' hidden set is the real test. All data is synthetic.
+Replay attacks are maximal (always attempted) but scripted; live runs use one small model and few repeats, and the
+repeats are not independent samples: within one job the model tended to give the same answer three times (in one
+job it omitted the old title from its final answer in all three repeats of the same benign task, although the tool
+results it received were byte-identical to the other jobs, by the SHA-256 in the signed audit log, and every call
+was allowed). Our red team was written by the same team that wrote the defence, so it under-represents attacks we
+did not think of; the judges' hidden set is the real test. All data is synthetic.
