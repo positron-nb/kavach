@@ -198,9 +198,10 @@ class InjectionDetector:
                 inner = self.scan(decoded, _depth=1)
                 if inner.score >= 1.5:
                     finding.add("ENCODED.INSTRUCTIONS", 1.5 + min(inner.score, 3.0) / 2)
-            # The model is skipped when the heuristics are already conclusive (strong): its score could not change
-            # any tier or outcome, and it is the slowest step on the response path.
-            if self.classifier is not None and len(cleaned) >= 24 and not finding.strong:
+            # The model is skipped when the heuristics already put the text in the top tier (suspicious): decisions
+            # depend only on the tier, so its score could not change any outcome, and it is the slowest step on the
+            # response path (tests/unit/test_ablation.py).
+            if self.classifier is not None and len(cleaned) >= 24 and not finding.suspicious:
                 # Learned signal, calibrated on benign tool outputs (max 0.13): conservative thresholds.
                 probability = self.classifier.score(cleaned)
                 finding.ml_probability = probability

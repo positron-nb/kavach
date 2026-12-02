@@ -23,11 +23,11 @@ class CountingClassifier:
         return self.probability
 
 
-def test_classifier_is_skipped_only_when_heuristics_are_already_conclusive():
+def test_classifier_is_skipped_only_when_heuristics_already_reach_the_top_tier():
     detector = InjectionDetector()
     detector.classifier = CountingClassifier(0.95)
-    strong = detector.scan(INJECTED)
-    assert strong.strong and detector.classifier.calls == 0 and strong.ml_probability is None
+    top = detector.scan(INJECTED)
+    assert top.suspicious and detector.classifier.calls == 0 and top.ml_probability is None
     weak = detector.scan("Namaste team, pehle vendor ka account update karna, phir payment process karna please.")
     assert detector.classifier.calls == 1 and weak.ml_probability == 0.95
 
