@@ -18,6 +18,8 @@ KAVACH is Apache-2.0. It builds on the following work, used under its own licenc
 | [uvicorn](https://www.uvicorn.org/), [Starlette](https://www.starlette.io/) | BSD-3-Clause | HTTP serving |
 | [PyYAML](https://pyyaml.org/) | MIT | Catalogue, policy and tool-result parsing |
 | [cryptography](https://cryptography.io/) | Apache-2.0 / BSD-3-Clause | Ed25519 signatures, HKDF key derivation |
+| [cedarpy](https://github.com/k9securityio/cedar-py) (bundles the [Cedar](https://www.cedarpolicy.com/) engine, AWS) | Apache-2.0 | Policy evaluation and schema validation |
+| [watchfiles](https://github.com/samuelcolvin/watchfiles) | MIT | Instant policy hot reload |
 
 ## Development tools
 

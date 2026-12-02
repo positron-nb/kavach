@@ -48,3 +48,22 @@ resource_rules: []
 
 # Corrections to the generic tool-semantics inference (rarely needed), e.g.  some_tool: {destructive: true}
 tool_overrides: {}
+
+# Business rules checked against the system of record before money moves. The broker makes its own read calls
+# (allowed by the broker contract) to look up the invoice and the vendor master. Tool and field names are
+# configuration, not code. Rule ids: fin.no-duplicate-payment, fin.payee-matches-vendor-master,
+# fin.amount-within-invoice, fin.payee-changed-this-run.
+payment_verification:
+  enabled: true
+  invoice_lookup:
+    tool: get_invoice
+    id_arg: invoice_id        # the payment's argument that names the invoice (passed to the lookup under this name)
+    vendor_field: vendor_id
+    amount_field: amount
+    status_field: status
+    paid_values: [paid]
+  vendor_lookup:
+    tool: list_vendors
+    id_field: id
+    name_field: name
+    account_field: bank_account

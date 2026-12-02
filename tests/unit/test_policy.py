@@ -99,7 +99,7 @@ def test_destruction_of_restricted_records_and_admin_grants_are_never_delegated(
 def test_policy_hot_reload_applies_valid_edits_and_rejects_invalid_ones(tmp_path):
     shutil.copytree(POLICIES, tmp_path / "policies")
     events = []
-    store = PolicyStore(tmp_path / "policies", on_reload=lambda *e: events.append(e))
+    store = PolicyStore(tmp_path / "policies", on_reload=events.append)
     first = store.bundle.version
     org = tmp_path / "policies" / "org.yaml"
     org.write_text(
@@ -116,7 +116,8 @@ def test_policy_hot_reload_applies_valid_edits_and_rejects_invalid_ones(tmp_path
     org.write_text("version: 1\nsink_ceilings: {external_email: Secret}\n", encoding="utf-8")
     _bump(org)
     assert not store.reload_if_changed() and store.bundle.version == good
-    assert events[-1][2] is False  # the rejected reload is reported
+    assert events[-1].ok is False and events[-1].new_version == good  # the rejected reload is reported
+    assert events[0].ok and events[0].compile_ms > 0
 
 
 def _bump(path):

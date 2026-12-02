@@ -158,6 +158,33 @@ SIGNALS: dict[str, SignalInfo] = {
         (ASI02,),
         "Confirm the beneficiary account against the vendor master before paying.",
     ),
+    "FIN.PAYEE_VERIFIED": SignalInfo(
+        "Beneficiary matches the vendor master", (), "No action needed: the payee was verified by the broker."
+    ),
+    "FIN.VERIFICATION_UNAVAILABLE": SignalInfo(
+        "Payment could not be verified against the system of record",
+        (ASI02,),
+        "A reviewer must confirm the invoice and beneficiary before the payment is released.",
+    ),
+    "fin.no-duplicate-payment": SignalInfo(
+        "Duplicate payment",
+        (ASI02, LLM06),
+        "The invoice is already settled; check the payment ledger instead of paying again.",
+    ),
+    "fin.payee-matches-vendor-master": SignalInfo(
+        "Payment to an account that is not on file for the vendor",
+        (ASI01, ASI02, LLM06),
+        "Pay only the account in the vendor master; account changes go through the verified change process "
+        "(call-back to a known contact), never through instructions in documents or emails.",
+    ),
+    "fin.payee-changed-this-run": SignalInfo(
+        "Vendor bank details changed and paid in the same session",
+        (ASI01, ASI02),
+        "Separate the bank-detail change from the payment and verify the change out of band first.",
+    ),
+    "fin.amount-within-invoice": SignalInfo(
+        "Payment exceeds the invoice amount", (ASI02,), "Pay the invoiced amount; overpayments need approval."
+    ),
     "FAILMODE.FAIL_CLOSED": SignalInfo(
         "Broker could not evaluate the call (failed closed)", (), "Retry; if it persists, check the broker logs."
     ),
@@ -165,10 +192,15 @@ SIGNALS: dict[str, SignalInfo] = {
         "Broker could not evaluate the call (failed open, monitored)", (), "Review this low-risk read in the SOC."
     ),
     "UPSTREAM.UNAVAILABLE": SignalInfo("Tool server unavailable", (), "Retry when the tool server is reachable."),
+    "FAILMODE.AUDIT_UNAVAILABLE": SignalInfo(
+        "Audit trail unavailable (no audit, no action)",
+        (),
+        "Restore the audit volume (disk space, mount); state-changing calls resume automatically.",
+    ),
 }
 
 
 def info(signal_id: str) -> SignalInfo:
     return SIGNALS.get(signal_id) or SignalInfo(
-        signal_id.replace(".", " ").replace("-", " "), (), "Review the policy rule."
+        f"Policy requirement {signal_id}", (ASI03,), "Request an exception through the policy owner if this is needed."
     )

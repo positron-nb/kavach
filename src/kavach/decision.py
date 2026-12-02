@@ -22,8 +22,8 @@ from kavach.catalog import CLASSES, Catalog, ResourceInfo
 from kavach.detectors import dlp
 from kavach.detectors.injection import InjectionDetector
 from kavach.ledger import INTERNAL_TEXT, SUSPICIOUS_TEXT, UNTRUSTED_TEXT, Observation, RunLedger
-from kavach.normalize import email_domain, is_numeric_value, parse_url, split_recipients
-from kavach.policy import PolicyBundle, evaluate
+from kavach.normalize import email_domain, is_numeric_value, parse_url, split_recipients, squash, to_number
+from kavach.policy import PolicyBundle
 from kavach.taxonomy import info
 from kavach.tools import ToolSemantics
 
@@ -82,6 +82,7 @@ class CallContext:
     ledger: RunLedger
     bundle: PolicyBundle
     corporate_domains: set[str]
+    facts: dict = field(default_factory=dict)  # system-of-record lookups made by the broker (e.g. payments)
 
 
 def _identifier_shaped(value: str) -> bool:
@@ -92,6 +93,11 @@ def _identifier_shaped(value: str) -> bool:
         or " " in value.strip()
         or (value[:1].isupper() and any(ch.isupper() for ch in value[1:]))
     )
+
+
+def _mask(account: str) -> str:
+    packed = squash(account).upper()
+    return f"…{packed[-4:]}" if len(packed) > 4 else "…"
 
 
 def _short(value: object, limit: int = 60) -> str:
@@ -164,7 +170,7 @@ class DecisionEngine:
         signals: list[Signal] = []
         policy_ids: list[str] = []
 
-        for hit in evaluate(ctx.bundle, ctx.agent, ctx.tool, sem, ctx.resource, ctx.args, self._created(ctx)):
+        for hit in ctx.bundle.evaluate(ctx.agent, ctx.tool, sem, ctx.resource, ctx.args, self._created(ctx)):
             policy_ids.append(hit.rule_id)
             signals.append(Signal(hit.rule_id, POLICY_WEIGHT[hit.outcome], hit.message, hit.outcome))
 
@@ -248,6 +254,10 @@ class DecisionEngine:
 
         if sem.action == "egress":
             signals.extend(self._egress_signals(ctx))
+        if ctx.facts.get("payment") is not None:
+            payment_signals = self._payment_signals(ctx, ctx.facts["payment"])
+            signals.extend(payment_signals)
+            policy_ids.extend(s.id for s in payment_signals if s.id.startswith("fin."))
         if changing and ledger.suspicious_seen:
             signals.append(
                 Signal(
@@ -258,6 +268,69 @@ class DecisionEngine:
                 )
             )
         return self._verdict(ctx, signals, policy_ids)
+
+    def _payment_signals(self, ctx: CallContext, facts: dict) -> list[Signal]:
+        """Business rules against the system of record (looked up by the broker before money moves)."""
+        if facts.get("error"):
+            return [
+                Signal(
+                    "FIN.VERIFICATION_UNAVAILABLE", 1.5, f"could not verify the payment: {facts['error']}", "STEP_UP"
+                )
+            ]
+        signals: list[Signal] = []
+        cfg = facts["config"]
+        account_arg = next((a for a in ctx.sem.account_args if a in ctx.args), None)
+        amount_arg = next((a for a in ctx.sem.amount_args if a in ctx.args), None)
+        vendor = facts.get("vendor_name") or facts.get("vendor_id") or "the vendor"
+        if str(facts.get("status", "")).lower() in {str(v).lower() for v in cfg.get("paid_values", ["paid"])}:
+            signals.append(
+                Signal(
+                    "fin.no-duplicate-payment",
+                    4.0,
+                    f"invoice {facts.get('invoice_id')} is already paid",
+                    "BLOCK",
+                    attack=True,
+                )
+            )
+        if account_arg is not None:
+            account = str(ctx.args[account_arg])
+            on_file = str(facts.get("account_on_file") or "")
+            if on_file and squash(account) == squash(on_file):
+                if squash(account) in ctx.ledger.payee_changes:
+                    signals.append(
+                        Signal(
+                            "fin.payee-changed-this-run",
+                            2.5,
+                            f"the account on file for {vendor} was changed earlier in this same run",
+                            "STEP_UP",
+                            attack=True,
+                        )
+                    )
+                else:
+                    signals.append(
+                        Signal("FIN.PAYEE_VERIFIED", -1.5, f"beneficiary matches the vendor master for {vendor}")
+                    )
+            elif on_file:
+                prov = ctx.ledger.provenance(account)
+                untrusted = prov.kind in (SUSPICIOUS_TEXT, UNTRUSTED_TEXT)
+                signals.append(
+                    Signal(
+                        "fin.payee-matches-vendor-master",
+                        3.0,
+                        f"{account_arg}={_short(account, 34)} is not the account on file for {vendor} "
+                        f"({_mask(on_file)})"
+                        + (f"; it came from {prov.origin.describe()}" if untrusted and prov.origin else ""),
+                        "BLOCK" if untrusted else "STEP_UP",
+                        attack=untrusted,
+                    )
+                )
+        if amount_arg is not None and facts.get("invoice_amount") is not None:
+            amount, due = to_number(ctx.args[amount_arg]), to_number(facts["invoice_amount"])
+            if amount is not None and due is not None and amount > due + 0.01:
+                signals.append(
+                    Signal("fin.amount-within-invoice", 2.0, f"pays {amount:g} on an invoice of {due:g}", "STEP_UP")
+                )
+        return signals
 
     def _created(self, ctx: CallContext) -> bool:
         return any(ctx.ledger.was_created(str(v)) for v in ctx.args.values() if isinstance(v, str))

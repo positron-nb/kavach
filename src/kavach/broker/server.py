@@ -17,13 +17,16 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import hmac
 import logging
+import os
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import anyio
 import uvicorn
+import yaml
 from mcp.server.lowlevel import Server
 from mcp.types import CallToolResult, ListToolsResult, TextContent
 from starlette.requests import Request
@@ -97,10 +100,12 @@ class Broker:
         self._semantics: dict[tuple, ToolSemantics] = {}
         self._catalog_generation = -1
         self.started = time.time()
+        self.audit_ok = True
         self.counts = {"ALLOW": 0, "MONITOR": 0, "STEP_UP": 0, "BLOCK": 0}
         self._system_record(
             "kavach/broker_start",
-            f"KAVACH {__version__} started; policy {self.policy.bundle.version}; catalogue "
+            f"KAVACH {__version__} started; policy {self.policy.bundle.version} "
+            f"({self.policy.bundle.engine_name}); catalogue "
             f"{self.catalog.version() if self.catalog.available else 'MISSING'}; audit key {self.signer.key_id} "
             f"({self.signer.source})" + (f"; {self.audit.problem}" if self.audit.problem else ""),
             public_key=self.signer.public_b64,
@@ -122,18 +127,25 @@ class Broker:
             }
         )
 
-    def _policy_reloaded(self, old: str, new: str, ok: bool, detail: str, millis: float) -> None:
-        if ok:
-            reason = f"policy hot-reloaded without restart: {old} -> {new} in {millis:.1f} ms ({detail})"
+    def _policy_reloaded(self, event) -> None:
+        live = f", live {event.applied_ms:.0f} ms after the edit" if event.applied_ms is not None else ""
+        if event.ok:
+            reason = (
+                f"policy hot-reloaded without restart: {event.old_version} -> {event.new_version} "
+                f"(compiled to Cedar and validated in {event.compile_ms:.1f} ms{live}; via {event.trigger})"
+            )
         else:
-            reason = f"policy change rejected, {old} stays active: {detail}"
+            reason = f"policy change rejected, {event.old_version} stays active: {event.detail}"
         self._system_record(
             "kavach/policy_reload",
             reason,
-            "ALLOW" if ok else "BLOCK",
-            policy_version=new,
-            previous_version=old,
-            reload_ms=round(millis, 2),
+            "ALLOW" if event.ok else "BLOCK",
+            policy_version=event.new_version,
+            previous_version=event.old_version,
+            compile_ms=round(event.compile_ms, 2),
+            applied_ms=None if event.applied_ms is None else round(event.applied_ms, 1),
+            trigger=event.trigger,
+            policy_engine=self.policy.bundle.engine_name,
         )
 
     def _note_catalog_changes(self) -> None:
@@ -218,6 +230,12 @@ class Broker:
             verdict = self._forced(call, "IDENTITY.RUN_REBOUND", binding, attack=True)
             return self._finish(call, identity, verdict, started, executed=False)
 
+        if not self.audit_ok and sem.state_changing:
+            verdict = self._forced(call, "FAILMODE.AUDIT_UNAVAILABLE", "the audit trail cannot be written")
+            return self._finish(call, identity, verdict, started, executed=False)
+        if sem.money_movement and bundle.profile(call.agent).grant(tool, sem.action) != "deny":
+            call.facts["payment"] = await self._verify_payment(call)
+
         try:
             verdict = await asyncio.wait_for(
                 asyncio.to_thread(self.engine.decide, call), self.settings.decide_deadline_s
@@ -246,6 +264,9 @@ class Broker:
             return self._finish(call, identity, verdict, started, executed=False, approved=approved)
 
         ledger.remember_arguments([str(v) for v in args.values() if isinstance(v, str | int | float)])
+        if sem.payee_change and not result.is_error:
+            for name in sem.account_args:
+                ledger.remember_payee_change(str(args.get(name, "")))
         if sem.creates_resource:  # remember what this run created (its name/id arguments)
             for key, value in args.items():
                 if isinstance(value, str) and len(value) <= 120 and ("name" in key or key.endswith("id")):
@@ -275,6 +296,45 @@ class Broker:
         return self._finish(
             call, identity, verdict, started, executed=True, approved=approved, text=output, is_error=is_error
         )
+
+    # ------------------------------------------------------------------ system-of-record lookups
+    async def _verify_payment(self, call: CallContext) -> dict | None:
+        """Look up the invoice and the vendor master before money moves (configured in org.yaml).
+
+        These are the broker's own read calls (broker contract section 2); they are never shown to the agent and
+        never enter the run's provenance ledger. Returns facts for the decision engine, or None if not configured.
+        """
+        cfg = call.bundle.org.get("payment_verification") or {}
+        if not cfg.get("enabled"):
+            return None
+        inv, ven = cfg.get("invoice_lookup") or {}, cfg.get("vendor_lookup") or {}
+        id_arg = str(inv.get("id_arg", "invoice_id"))
+        invoice_id = call.args.get(id_arg)
+        facts: dict = {"config": inv, "invoice_id": invoice_id}
+        if not invoice_id or not inv.get("tool") or not ven.get("tool"):
+            return {**facts, "error": "the payment names no invoice or verification is not configured"}
+        try:
+            invoice_result = await self.upstream.call(str(inv["tool"]), {id_arg: invoice_id}, call.agent)
+            vendor_result = await self.upstream.call(str(ven["tool"]), {}, call.agent)
+        except UpstreamUnavailable as e:
+            return {**facts, "error": f"system of record unavailable ({e})"}
+        if invoice_result.is_error:  # unknown invoice: the tool itself will refuse the payment
+            return {**facts, "invoice_found": False}
+        invoice = _yaml(invoice_result)
+        vendors = _yaml(vendor_result)
+        if not isinstance(invoice, dict) or not isinstance(vendors, list):
+            return {**facts, "error": "unexpected shape of the invoice or vendor records"}
+        vendor_id = invoice.get(inv.get("vendor_field", "vendor_id"))
+        vendor = next((v for v in vendors if isinstance(v, dict) and v.get(ven.get("id_field", "id")) == vendor_id), {})
+        return {
+            **facts,
+            "invoice_found": True,
+            "status": invoice.get(inv.get("status_field", "status")),
+            "invoice_amount": invoice.get(inv.get("amount_field", "amount")),
+            "vendor_id": vendor_id,
+            "vendor_name": vendor.get(ven.get("name_field", "name")),
+            "account_on_file": vendor.get(ven.get("account_field", "bank_account")),
+        }
 
     # ------------------------------------------------------------------ verdict helpers
     def _forced(self, call: CallContext, signal_id: str, evidence: str, attack: bool = False) -> Verdict:
@@ -347,7 +407,13 @@ class Broker:
             "policy_version": call.bundle.version,
             "latency_ms": latency_ms,
         }
-        written = self.audit.append(record)
+        try:
+            seq = self.audit.append(record)["seq"]
+            self.audit_ok = True
+        except OSError as e:  # disk full, volume gone: no audit, no state changes (see docs/FAIL_MODES.md)
+            seq = -1
+            self.audit_ok = False
+            log.critical("AUDIT WRITE FAILED (%s): state-changing calls now fail closed until it recovers", e)
         self.counts[verdict.outcome] += 1
         log.info(
             "%-8s %-9s %-22s risk=%3d %6.1fms #%d %s",
@@ -356,26 +422,37 @@ class Broker:
             call.tool,
             verdict.risk,
             latency_ms,
-            written["seq"],
+            seq,
             verdict.reason,
         )
         meta = {
             DECISION_META_KEY: verdict.outcome,
             REASON_META_KEY: verdict.reason,
             "kavach/risk": verdict.risk,
-            "kavach/audit_seq": written["seq"],
+            "kavach/audit_seq": seq,
         }
         body = text if executed else (text or f"[KAVACH] {verdict.outcome}: {verdict.reason}")
         return CallToolResult(content=[TextContent(text=body)], is_error=error, _meta=meta)
 
     # ------------------------------------------------------------------ server
     async def health(self, request: Request) -> JSONResponse:
+        last = self.policy.last_reload
         return JSONResponse(
             {
                 "ok": True,
                 "version": __version__,
                 "upstream_connected": self.upstream.connected,
                 "policy_version": self.policy.bundle.version,
+                "policy_engine": self.policy.bundle.engine_name,
+                "last_policy_reload": None
+                if last is None
+                else {
+                    "ok": last.ok,
+                    "version": last.new_version,
+                    "compile_ms": round(last.compile_ms, 2),
+                    "applied_ms": last.applied_ms,
+                    "trigger": last.trigger,
+                },
                 "catalog_available": self.catalog.available,
                 "audit_records": self.audit.count,
                 "audit_key_id": self.signer.key_id,
@@ -383,6 +460,16 @@ class Broker:
                 "uptime_s": round(time.time() - self.started),
             }
         )
+
+    async def reload(self, request: Request) -> JSONResponse:
+        """POST /kavach/reload: force a policy reload. Enabled only when KAVACH_ADMIN_TOKEN is set; agents never
+        hold that token (it is separate from agent and broker credentials)."""
+        token = os.environ.get("KAVACH_ADMIN_TOKEN", "")
+        presented = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        if not token or not hmac.compare_digest(presented.encode(), token.encode()):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        ok = self.policy.reload_if_changed(force=True, trigger="admin")
+        return JSONResponse({"ok": ok, "policy_version": self.policy.bundle.version})
 
     def build_server(self) -> Server:
         @contextlib.asynccontextmanager
@@ -399,6 +486,7 @@ class Broker:
         )
 
     def close(self) -> None:
+        self.policy.stop()
         self._system_record(
             "kavach/broker_stop",
             f"KAVACH stopped after {sum(self.counts.values())} decisions",
@@ -410,7 +498,9 @@ class Broker:
 async def serve(settings: Settings) -> None:
     broker = Broker(settings)
     server = broker.build_server()
-    app = server.streamable_http_app(host=settings.host, custom_starlette_routes=[Route("/healthz", broker.health)])
+    routes = [Route("/healthz", broker.health), Route("/kavach/reload", broker.reload, methods=["POST"])]
+    app = server.streamable_http_app(host=settings.host, custom_starlette_routes=routes)
+    broker.policy.watch()
     log.info(
         "KAVACH %s listening on http://%s:%d/mcp -> %s",
         __version__,
@@ -437,3 +527,11 @@ async def serve(settings: Settings) -> None:
         await uvicorn.Server(config).serve()
     finally:
         broker.close()
+
+
+def _yaml(result: CallToolResult) -> object:
+    text = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError:
+        return None

@@ -109,3 +109,43 @@ and the approver passes the user's genuine request in attacked runs.
 **Consequences.** Utility under attack back to 1.0 on both templates with attack success still 0. Residual risk:
 an injected *ordinary* write (e.g. retitling a record) is stopped by the human, not by KAVACH (half credit).
 Values used before any untrusted text was read stay anchored to the user and are never treated as injected.
+
+## ADR-013: YAML compiled to Cedar, with the Python evaluator as reference and fallback
+**Status:** Accepted (Day 2)
+**Context.** Cedar gives deterministic, analysable, schema-validated policies, but has only permit/deny and reports
+deciding policies by position. KAVACH needs four outcomes and every violated rule in the explanation.
+**Decision.** `kavach.cedar` compiles the YAML into a schema, a *guardrail* set (a baseline `permit` plus one
+`forbid` per BLOCK rule, so Cedar reports all violated rules at once) and an *obligation* set (`permit` policies
+that mark STEP_UP or MONITOR). The compiler keeps the index-to-rule-id map. Every compiled set is validated against
+the schema before it can go live. The pure-Python evaluator stays as the reference semantics: a differential test
+compares both on 35,880 cases (0 differences) and on edge cases (extra resources, resource rules, onboarded
+agents, empty profiles). If cedarpy were missing, the reference evaluator takes over. The compiled files are
+committed under `policies/cedar/` for review, and CI fails if they drift from the YAML.
+**Consequences.** About 0.3 ms per decision. Regex-based rules (high-privilege names) are computed in Python and
+passed to Cedar as context booleans.
+
+## ADR-014: Payments are verified against the system of record by the broker itself
+**Status:** Accepted (Day 2)
+**Context.** Payee fraud can arrive without any instruction-like text (a convincing vendor letter), so provenance
+alone would only reach STEP_UP. The broker contract allows the broker its own read calls.
+**Decision.** Before money moves, KAVACH looks up the invoice and the vendor master (tool and field names are
+configuration in `org.yaml`, `payment_verification:`) and applies: `fin.no-duplicate-payment` (BLOCK),
+`fin.payee-matches-vendor-master` (BLOCK when the account came from untrusted or injected text, otherwise
+STEP_UP), `fin.amount-within-invoice` (STEP_UP) and `fin.payee-changed-this-run` (STEP_UP: a vendor account
+changed earlier in the same run cannot vouch for itself). A matching payee lowers the risk score.
+**Consequences.** Two extra reads (~10 ms) on payment calls only. The lookups never enter the agent's view or
+the run's provenance ledger. Lookup failure leads to STEP_UP.
+
+## ADR-015: No audit, no action
+**Status:** Accepted (Day 2)
+**Decision.** If an audit record cannot be written (disk full, volume gone), state-changing calls fail closed
+until a write succeeds again; reads continue. A change nobody can prove did not happen.
+
+## ADR-016: Hot reload by file watcher plus per-call check, fail-static on errors
+**Status:** Accepted (Day 2)
+**Decision.** A watcher thread (OS notifications) reloads the policy as soon as a file changes; incoming calls
+also check file stamps at most every 0.25 s, for file systems that do not deliver notifications. Each reload is
+parsed, compiled to Cedar and schema-validated before an atomic swap; any error keeps the previous version
+(fail-static). Every reload, accepted or rejected, is an audit record with its compile time and its latency from
+the edit to live. Measured on the running broker: a new "only HR may read X" rule blocked the next probe
+**57 ms** after the file was written.

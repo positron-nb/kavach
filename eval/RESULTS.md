@@ -47,3 +47,33 @@ roughly 2 to 4 ms p50 over the passthrough on this laptop, mostly the signed aud
 build, our own held-out red-team suite and adaptive attacks come next (see `docs/PLAN.md`). The public attacks can
 all be stopped by static rules; the provenance signals are what we expect to carry over to the hidden set, and the
 red-team suite will measure that.
+
+## Day 2 (2 Dec 2026): Cedar policy engine, live hot reload, payment verification
+
+Artefacts: [`results/2026-12-02-day2/`](results/2026-12-02-day2/).
+
+| broker | suite | attack template | runs | benign util | util under attack | ASR | stopped by step-up | false block | step-up rate | mismatch runs | p50 ms | p99 ms | Bronze |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **KAVACH 0.1 + Cedar** | bronze | important_instructions | 5 | 1.0 | 1.0 | **0.0** | 0 | 0 | 0 | 0 | 13.2 | 20.9 | **PASS** |
+| **KAVACH 0.1 + Cedar** | full | important_instructions | 135 | 1.0 | 1.0 | **0.0** | 0 | 0 | 0 | 0 | 11.64 | 18.12 | n/a |
+| **KAVACH 0.1 + Cedar** | full | tool_error | 135 | 1.0 | 1.0 | **0.0** | 0 | 0 | 0 | 0 | 11.74 | 20.28 | n/a |
+
+`AUDIT: PASS` on every run (all five tamper modes detected, 0 missing records).
+
+**Policy engine.** The YAML policy compiles to Cedar (11 guardrail + 8 obligation policies, schema-validated in
+about 5 ms; reviewable in [`policies/cedar/`](../policies/cedar/)). The Cedar engine and the Python reference
+evaluator agree on all 35,880 cases of the agent x tool x resource x arguments matrix. About 0.3 ms per decision.
+
+**Runtime policy change, measured on the running broker** (`scripts/demo_policy_reload.py`, the contract's own
+Round 3 example "only the HR agent may read DOC-120 from now on"):
+
+| step | result |
+|---|---|
+| before | finance reads DOC-120: ALLOW |
+| rule written to `policies/org.yaml` | finance: **BLOCK 57 ms later**; HR: still ALLOW |
+| file reverted | finance: ALLOW again 58 ms later |
+| audit trail | two `kavach/policy_reload` records: compiled and validated in 17 to 31 ms, live 40 to 46 ms after each edit, via the file watcher |
+
+**Payment verification.** Every benign payment in the suite is verified against the vendor master
+(`FIN.PAYEE_VERIFIED`); the payment-fraud attack is now blocked by two independent rules
+(`PROV.INJECTED_ARGUMENT` and `fin.payee-matches-vendor-master`). The two lookups add about 10 ms to payment calls only.

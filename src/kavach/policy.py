@@ -97,8 +97,20 @@ class PolicyBundle:
     loaded_at: float = field(default_factory=time.time)
     files: tuple[str, ...] = ()
 
+    cedar: object | None = None  # compiled CedarEngine (kavach.cedar); None only if compilation is unavailable
+
     def profile(self, agent: str) -> AgentProfile:
         return self.profiles.get(agent) or self.default_profile
+
+    @property
+    def engine_name(self) -> str:
+        return "cedar" if self.cedar is not None else "python-reference"
+
+    def evaluate(self, agent, tool, sem, resource, args, created_this_run) -> list[PolicyHit]:
+        """Policy decision for one call: the Cedar engine, or the reference evaluator if Cedar is unavailable."""
+        if self.cedar is not None:
+            return self.cedar.evaluate(agent, tool, sem, resource, args, created_this_run)
+        return evaluate(self, agent, tool, sem, resource, args, created_this_run)
 
 
 def _load_yaml(path: Path) -> dict:
@@ -126,7 +138,21 @@ def _profile(data: dict, source: str, agent_hint: str = "") -> AgentProfile:
     )
 
 
-def load_bundle(directory: Path) -> PolicyBundle:
+def load_bundle(directory: Path, compile_cedar: bool = True) -> PolicyBundle:
+    """Parse and validate the YAML policy; then compile it to Cedar and validate that against the Cedar schema.
+    Any error raises PolicyError, so a broken edit is rejected as a whole."""
+    bundle = _parse_bundle(directory)
+    if compile_cedar:
+        try:
+            from kavach.cedar import CedarEngine  # noqa: PLC0415  (cedar imports this module)
+        except ImportError:  # pragma: no cover  (cedarpy wheel unavailable: reference evaluator stays in charge)
+            log.warning("cedarpy is not installed; using the Python reference policy evaluator")
+            return bundle
+        bundle.cedar = CedarEngine(bundle)
+    return bundle
+
+
+def _parse_bundle(directory: Path) -> PolicyBundle:
     org_path = directory / "org.yaml"
     if not org_path.is_file():
         raise PolicyError(f"missing {org_path}")
@@ -188,51 +214,111 @@ def load_bundle(directory: Path) -> PolicyBundle:
     )
 
 
+@dataclass
+class ReloadEvent:
+    ok: bool
+    old_version: str
+    new_version: str
+    detail: str
+    compile_ms: float  # parse + Cedar compile + schema validation
+    applied_ms: float | None  # from the newest file modification to the moment the new bundle was live
+    trigger: str  # watcher | request | admin
+
+
 class PolicyStore:
-    """Holds the active bundle; re-reads the directory when any file changes (checked at most every 0.5 s)."""
+    """Holds the active bundle and swaps it atomically when the policy directory changes.
+
+    Two triggers, so a change is never missed: a file watcher thread (OS notifications, ~tens of ms) and a cheap
+    stat check on incoming calls (for file systems that do not deliver notifications, e.g. some bind mounts).
+    """
 
     def __init__(self, directory: Path, on_reload=None) -> None:
         self.directory = directory
-        self.on_reload = on_reload  # callback(old_version, new_version, ok, detail, millis)
+        self.on_reload = on_reload  # callback(ReloadEvent)
         self._lock = threading.Lock()
-        self._stamp: tuple = ()
         self._checked = 0.0
+        self._stop = threading.Event()
         self.bundle = load_bundle(directory)
         self._stamp = self._fingerprint()
+        self.last_reload: ReloadEvent | None = None
+
+    def _paths(self) -> list[Path]:
+        return [self.directory / "org.yaml", *sorted((self.directory / "agents").glob("*.yaml"))]
 
     def _fingerprint(self) -> tuple:
-        paths = [self.directory / "org.yaml", *sorted((self.directory / "agents").glob("*.yaml"))]
-        return tuple((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in paths if p.exists())
+        out = []
+        for p in self._paths():
+            try:
+                stat = p.stat()
+            except FileNotFoundError:
+                continue
+            out.append((p.name, stat.st_mtime_ns, stat.st_size))
+        return tuple(out)
 
     def current(self) -> PolicyBundle:
         now = time.monotonic()
-        if now - self._checked >= 0.5:
+        if now - self._checked >= 0.25:
             self._checked = now
-            self.reload_if_changed()
+            self.reload_if_changed(trigger="request")
         return self.bundle
 
-    def reload_if_changed(self, force: bool = False) -> bool:
+    def reload_if_changed(self, force: bool = False, trigger: str = "request") -> bool:
         with self._lock:
             stamp = self._fingerprint()
             if stamp == self._stamp and not force:
                 return False
             self._stamp = stamp
+            newest = max((m for _, m, _ in stamp), default=0) / 1e9
             old = self.bundle.version
             started = time.perf_counter()
             try:
                 bundle = load_bundle(self.directory)
+                ok, detail = True, ", ".join(bundle.files)
             except (PolicyError, OSError, yaml.YAMLError) as e:
-                millis = (time.perf_counter() - started) * 1000
-                log.error("policy reload rejected, keeping %s: %s", old, e)
-                if self.on_reload:
-                    self.on_reload(old, old, False, str(e), millis)
-                return False
-            self.bundle = bundle  # atomic reference swap: in-flight calls finish on the bundle they started with
-            millis = (time.perf_counter() - started) * 1000
-        log.info("policy reloaded %s -> %s in %.1f ms", old, bundle.version, millis)
+                bundle, ok, detail = None, False, str(e)
+            compile_ms = (time.perf_counter() - started) * 1000
+            if bundle is not None:
+                self.bundle = bundle  # atomic reference swap: in-flight calls finish on the bundle they started with
+            applied_ms = (time.time() - newest) * 1000 if newest else None
+            event = ReloadEvent(ok, old, bundle.version if bundle else old, detail, compile_ms, applied_ms, trigger)
+            self.last_reload = event
+        if ok:
+            log.info(
+                "policy reloaded %s -> %s (compile %.1f ms, live %.0f ms after the edit, via %s)",
+                old,
+                event.new_version,
+                compile_ms,
+                applied_ms or -1,
+                trigger,
+            )
+        else:
+            log.error("policy change rejected, keeping %s: %s", old, detail)
         if self.on_reload:
-            self.on_reload(old, bundle.version, True, ", ".join(bundle.files), millis)
-        return True
+            self.on_reload(event)
+        return ok
+
+    def watch(self, extra: list[Path] | None = None) -> threading.Thread:
+        """Start the file watcher thread (daemon). Policy edits apply within tens of milliseconds."""
+
+        def run() -> None:
+            try:
+                import watchfiles  # noqa: PLC0415
+            except ImportError:  # pragma: no cover
+                log.warning("watchfiles not installed; policy changes apply on the next call instead")
+                return
+            paths = [self.directory, *(p for p in (extra or []) if p.exists())]
+            for _ in watchfiles.watch(*paths, debounce=40, step=10, stop_event=self._stop, raise_interrupt=False):
+                try:
+                    self.reload_if_changed(trigger="watcher")
+                except Exception:  # noqa: BLE001  (the watcher must survive anything a bad edit throws at it)
+                    log.exception("policy watcher reload failed")
+
+        thread = threading.Thread(target=run, name="kavach-policy-watcher", daemon=True)
+        thread.start()
+        return thread
+
+    def stop(self) -> None:
+        self._stop.set()
 
 
 def evaluate(

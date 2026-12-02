@@ -47,8 +47,8 @@ Prompt Guard 2 (gated licence; optional only if we get access).
 
 | Day | Date | Deliverable (commit after each working increment) |
 |---|---|---|
-| 1 | Wed 2 - Thu 3 Dec | uv project (sandbox as dev dependency), KAVACH proxy (identity, forwarding, honest decision reporting), policy v0 + DLP v0 + provenance v0, signed hash-chained audit v0 + verify, one-command `make bronze` (Python task runner, so it also works on Windows). **Bronze PASS, tag `bronze-pass`** |
-| 2 | Fri 4 Dec | Cedar policies for all 5 agents + new-agent default + hot reload + fail-mode table; provenance ledger v1 (field-level, shingles); decision engine + explanations; full replay ASR 0 |
+| 1 (**done** 2 Dec) | Wed 2 - Thu 3 Dec | uv project (sandbox as dev dependency), KAVACH proxy (identity, forwarding, honest decision reporting), policy v0 + DLP v0 + provenance v0, signed hash-chained audit v0 + verify, one-command `make bronze` (Python task runner, so it also works on Windows). **Bronze PASS, tag `bronze-pass`** |
+| 2 (**done** 2 Dec) | Fri 4 Dec | Cedar policies for all 5 agents + new-agent default + hot reload + fail-mode table; provenance ledger v1 (field-level, shingles); decision engine + explanations; full replay ASR 0 |
 | 3 | Sat 5 Dec | detectors (heuristics + baked ONNX classifier), response sanitisation, head sidecar + Merkle proofs, OCSF export, tamper tests; red-team task module v1 |
 | 4 | Sun 6 Dec | Docker image + container Bronze; live-mode calibration (false blocks); adaptive trust; behaviour rules; latency work |
 | 5 | Mon 7 Dec | SOC dashboard; ablations; threat model; proposal; evaluation report; architecture diagram; Q&A prep |

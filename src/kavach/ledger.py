@@ -154,6 +154,7 @@ class RunLedger:
         self.low_integrity_seen = False
         self.suspicious_seen = False
         self.blocked = 0
+        self.payee_changes: set[str] = set()  # accounts this run wrote into a system of record (squashed)
 
     # ------------------------------------------------------------------ response path (R1)
     def observe(
@@ -238,6 +239,12 @@ class RunLedger:
         with self.lock:
             if not self.low_integrity_seen:
                 self.anchored.update(n for n in (norm(v) for v in values) if n)
+
+    def remember_payee_change(self, account: str) -> None:
+        """A payee account this run wrote: a later 'matches the vendor master' check must not trust it."""
+        with self.lock:
+            if account:
+                self.payee_changes.add(squash(account))
 
     def remember_created(self, name: str) -> None:
         with self.lock:

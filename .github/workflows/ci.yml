@@ -21,6 +21,8 @@ jobs:
         run: uv run --no-sync ruff check src scripts tests && uv run --no-sync ruff format --check src scripts tests
       - name: Policy bundle is valid
         run: uv run --no-sync kavach policy check
+      - name: Compiled Cedar and the fail-mode table match the sources
+        run: uv run --no-sync kavach policy compile --check && uv run --no-sync python scripts/gen_fail_modes.py --check
       - name: Unit and end-to-end tests (Bronze, full public suite x 2 templates, audit self-test)
         run: uv run --no-sync pytest -q
       - name: Bronze milestone, one command

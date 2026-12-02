@@ -39,20 +39,43 @@ directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise 
 `sentinel audit test` detects modify, delete, insert, reorder **and truncation**; re-hashed forgeries fail the
 Ed25519 signatures. Details and caveats: [eval/RESULTS.md](eval/RESULTS.md).
 
+## How it decides (one call)
+
+1. **Identity**: the bearer token must be an agent token from the catalogue and match the claimed agent; the run
+   id stays bound to that agent.
+2. **Policy**: per-agent least privilege written in YAML ([`policies/`](policies/)), compiled to **Cedar** and
+   schema-validated ([`policies/cedar/`](policies/cedar/)); rules are over classifications, actions and sinks.
+3. **Provenance**: every tool result is labelled field by field; an argument that first appeared inside
+   instruction-like or outside-written text is caught no matter how the injection was worded.
+4. **Data loss**: values the run read from Confidential/Restricted resources may not leave through a channel
+   whose ceiling is lower (external email, customer replies, URLs).
+5. **Business rules**: payments are checked against the invoice and the vendor master before money moves.
+6. **Decision**: hard rules first, then a transparent risk score; ALLOW, MONITOR, STEP_UP (human approval) or
+   BLOCK, each with the triggered signals, policy ids, OWASP/MITRE ATLAS ids and a remediation.
+7. **Audit**: a signed, hash-chained JSON Lines record with a signed Merkle head.
+
+Policy edits apply to the **running** broker in tens of milliseconds (file watcher, Cedar compile and validate,
+atomic swap, audit record); an invalid edit is rejected and the old policy stays. Try it with
+`python scripts/dev.py stack` in one terminal and `uv run python scripts/demo_policy_reload.py` in another.
+Failure behaviour per tool: [docs/FAIL_MODES.md](docs/FAIL_MODES.md).
+
 ## Commands
 
 ```bash
 python scripts/dev.py check --suite full [--attack sentinel_tool_error]   # any `sentinel check` options
 python scripts/dev.py test                                               # unit + end-to-end tests
+python scripts/dev.py stack                                              # sandbox + KAVACH for demos (Ctrl-C stops)
 uv run kavach serve                                                      # the broker alone (MCP on :8200/mcp)
 uv run kavach audit verify <audit.jsonl> [--pubkey KEY]                  # exit 0 intact, 1 tampered
 uv run kavach audit view <audit.jsonl> [--decision BLOCK] [--seq N]      # human-readable decisions / one explanation
-uv run kavach policy check                                               # validate policies/
+uv run kavach policy check                                               # validate policies/ (YAML + Cedar)
+uv run kavach policy compile [--check]                                   # write / check policies/cedar/
 ```
 
 Configuration is environment variables only: the four `SENTINEL_*` variables from the broker contract, plus
 optional `KAVACH_AUDIT_LOG` (default `audit/audit.jsonl`), `KAVACH_POLICY_DIR` (default `policies`),
-`KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`.
+`KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`, and
+`KAVACH_ADMIN_TOKEN` (enables `POST /kavach/reload`; `GET /healthz` reports versions, last reload and counters).
 
 ## Documentation
 
@@ -61,6 +84,7 @@ optional `KAVACH_AUDIT_LOG` (default `audit/audit.jsonl`), `KAVACH_POLICY_DIR` (
 | [docs/SANDBOX_NOTES.md](docs/SANDBOX_NOTES.md) | The sandbox contract as implemented, and where it differs from our first design |
 | [docs/PLAN.md](docs/PLAN.md) | Build plan and quality gates |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records |
+| [docs/FAIL_MODES.md](docs/FAIL_MODES.md) | Fail-open / fail-closed per tool, with reasons (generated from the code) |
 | [eval/BASELINE.md](eval/BASELINE.md) | No-defence baseline numbers |
 | [eval/RESULTS.md](eval/RESULTS.md) | KAVACH results, what stops each public attack, caveats |
 
