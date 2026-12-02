@@ -57,6 +57,16 @@ class ToolSemantics:
             or self.exposes_publicly(args)
         )
 
+    @property
+    def fetches_content(self) -> bool:
+        """An egress that brings outside content back (it takes a URL): its result is outside-written text."""
+        return self.action == "egress" and bool(self.url_args)
+
+    @property
+    def sends_content(self) -> bool:
+        """An egress that delivers our own content (mail, a customer reply): its result only confirms the send."""
+        return self.action == "egress" and not self.url_args
+
     def exposes_publicly(self, args: dict) -> bool:
         return self.exposure_arg is not None and bool(PUBLIC_VALUES.search(str(args.get(self.exposure_arg, ""))))
 

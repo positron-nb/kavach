@@ -287,9 +287,11 @@ class Broker:
         response_signals: list[Signal] = []
         modified: list[str] = []
         original_sha: str | None = None
-        if not is_error:
+        # A send's result only confirms our own arguments ("Email sent to ..."): there is nothing to learn from it, and
+        # read as text it would look like an instruction. Fetched pages are outside-written text, not records.
+        if not is_error and not sem.sends_content:
             try:
-                raw = resource.id.startswith("egress.")  # pages fetched from outside are text, not records
+                raw = sem.fetches_content
                 mode = self.settings.response_sanitize
                 observation, shown, modified = await asyncio.wait_for(
                     asyncio.to_thread(inspect_result, ledger, tool, resource, output, self.detector, raw, mode),

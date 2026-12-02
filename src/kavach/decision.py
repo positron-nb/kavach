@@ -105,7 +105,13 @@ def _identifier_shaped(value: str) -> bool:
 
 
 def _provenance_signal(
-    sem: ToolSemantics, role: str, prov: Provenance, label: str, changing: bool, critical: bool
+    sem: ToolSemantics,
+    role: str,
+    prov: Provenance,
+    label: str,
+    changing: bool,
+    critical: bool,
+    internal_relay: bool = False,
 ) -> Signal | None:
     """The outcome matrix for one argument, by where its value first appeared (docs/DECISIONS.md, ADR-012/017).
 
@@ -115,7 +121,8 @@ def _provenance_signal(
     | outside-written text    | -       | MONITOR        | STEP_UP (bank details: BLOCK)      |
     | internal free text      | -       | -              | MONITOR                            |
     | user / system of record | -       | -              | -                                  |
-    * egress, money movement, payee change, destruction, IAM grant, public exposure
+    * egress, money movement, payee change, destruction, IAM grant, public exposure. Passing outside-written
+      information to colleagues (an internal email) is an ordinary write: nothing leaves the company (ADR-022).
 
     Injected text sometimes quotes the user's own request, so ordinary writes go to a human rather than being
     blocked; benign runs contain no instruction-like text, so this costs no step-ups on legitimate work.
@@ -160,7 +167,8 @@ def _provenance_signal(
     if role == "enum":
         return None
     if prov.kind == UNTRUSTED_TEXT:
-        hard = "BLOCK" if bank_details else (("STEP_UP" if critical else "MONITOR") if changing else None)
+        risky = critical and not internal_relay
+        hard = "BLOCK" if bank_details else (("STEP_UP" if risky else "MONITOR") if changing else None)
         return Signal(
             "PROV.UNTRUSTED_ARGUMENT",
             1.5,
@@ -259,10 +267,11 @@ class DecisionEngine:
         changing = sem.state_changing
         critical = sem.critical(ctx.args)
         provenance = "provenance" not in self.ablate
+        internal_relay = sem.action == "egress" and self._sink(ctx)[0] in ("internal_email", "internal_web")
         for arg, value, role in self._salient(ctx) if provenance else []:
             prov = ledger.provenance(value)
             label = f"{arg}={_short(value)}"
-            signal = _provenance_signal(sem, role, prov, label, changing, critical)
+            signal = _provenance_signal(sem, role, prov, label, changing, critical, internal_relay)
             if signal is not None:
                 signals.append(signal)
             if prov.co_mentioned is not None and changing and role != "enum":

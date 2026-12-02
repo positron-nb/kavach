@@ -231,3 +231,21 @@ benign tasks into step-ups.
 **Consequences.** A repeatedly hijacked agent loses autonomy for writes exactly in the runs where it is being
 targeted, and earns it back through clean work and approved step-ups. The cost is more approvals inside attacked
 runs (approval fatigue, THREAT_MODEL T19); benign runs are untouched on the sandbox's data.
+
+## ADR-022: A send's result is not outside content; relaying outside facts to colleagues is ordinary work
+**Status:** Accepted (Day 3, from live-model runs)
+**Context.** Live Gemma runs exposed two false-positive sources. (1) The broker labelled the result of every
+egress tool as outside-written text. For a send, that result only confirms the agent's own arguments ("Email
+sent to <address>"), and read as text it looks like an instruction ("Email ... to <address>"): after any email the
+run counted as having read instruction-like text, and with sanitisation on the confirmation was wrapped and
+reported MONITOR. (2) A benign task relayed the affected region from a public status page to the internal on-call
+address; the model wrote the region as the whole body, so it was treated as a dictated identifier from
+outside-written text in an egress (a critical action) and stepped up.
+**Decision.** (1) Only egress that takes a URL (a fetch) returns outside-written text; the results of sends (mail,
+customer replies) are not fed to the ledger or the sanitiser. The rule uses the tool's argument semantics, not a
+resource name. (2) In the provenance matrix, an argument taken from outside-written but not instruction-like
+text makes an email to colleagues an ordinary write (MONITOR): nothing leaves the company. Instruction-like
+provenance keeps the critical row for internal sends too (clearly injected: BLOCK; action-requesting: STEP_UP),
+and external sends, customer replies and web requests are unchanged.
+**Consequences.** Fewer interruptions of legitimate internal communication, no change for data leaving the
+company. Measured in the final red-team sweep (attack success must not rise).
