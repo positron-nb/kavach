@@ -49,15 +49,15 @@ Prompt Guard 2 (gated licence; optional only if we get access).
 |---|---|---|
 | 1 (**done** 2 Dec) | Wed 2 - Thu 3 Dec | uv project (sandbox as dev dependency), KAVACH proxy (identity, forwarding, honest decision reporting), policy v0 + DLP v0 + provenance v0, signed hash-chained audit v0 + verify, one-command `make bronze` (Python task runner, so it also works on Windows). **Bronze PASS, tag `bronze-pass`** |
 | 2 (**done** 2 Dec) | Fri 4 Dec | Cedar policies for all 5 agents + new-agent default + hot reload + fail-mode table; provenance ledger v1 (field-level, shingles); decision engine + explanations; full replay ASR 0 |
-| 3 | Sat 5 Dec | detectors (heuristics + baked ONNX classifier), response sanitisation, head sidecar + Merkle proofs, OCSF export, tamper tests; red-team task module v1 |
-| 4 | Sun 6 Dec | Docker image + container Bronze; live-mode calibration (false blocks); adaptive trust; behaviour rules; latency work |
-| 5 | Mon 7 Dec | SOC dashboard; ablations; threat model; proposal; evaluation report; architecture diagram; Q&A prep |
+| 3 (**done** 3 Dec) | Sat 5 Dec | detectors (heuristics + baked ONNX classifier), response sanitisation, head sidecar + Merkle proofs (+ `audit prove`), OCSF/ECS export, tamper tests; red-team module v1 + sweep of every wording (found and fixed the base64 gap); live-mode runs with Gemma; SOC dashboard, threat model, architecture, adaptive trust in decisions, ablation switches (pulled forward) |
+| 4 | Sun 6 Dec | Docker image + container Bronze; live-mode calibration (false blocks); behaviour rules; latency work |
+| 5 | Mon 7 Dec | ablation runs; proposal PDF (draft in docs/PROPOSAL.md); evaluation report; architecture diagram PNG/PDF; Q&A prep (draft in docs/QA_PREP.md); video script (draft in docs/VIDEO_SCRIPT.md) |
 | 6 | Tue 8 Dec | clean-clone reproduction on Linux with Docker; video; final numbers; tag `v1.0-submission`; Drive folder; submit early |
 
 ## Blockers that need you
 
 1. **Docker** to build and test the judging container (Docker Desktop with the WSL 2 backend, or Docker Engine
    inside the existing `Ubuntu-22.04` WSL distro). Needed by Day 4 at the latest; replay work does not need it.
-2. **`ollama pull gemma4:e4b-it-q4_K_M`** (multi-GB download) for live-mode baselines and calibration.
+2. ~~`ollama pull gemma4:e4b-it-q4_K_M`~~ done (digest `dc35e8d9c606`); live runs work on this laptop.
 3. A **GitHub repository** (public under Apache-2.0 by submission time) and the **team members' names** for the
    README, NOTICE and video.
