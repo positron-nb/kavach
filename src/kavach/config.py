@@ -63,6 +63,7 @@ class Settings:
     response_sanitize: str = "off"  # off | mark | redact (response-side injection neutralisation)
     classifier_dir: Path | None = Path("models/prompt-injection")  # None disables the ML signal
     classifier_threads: int = 2
+    ablate: frozenset[str] = frozenset()  # layers switched off, for ablation measurements only (never in production)
     log_level: str = "INFO"
     extra: dict = field(default_factory=dict)
 
@@ -88,4 +89,17 @@ class Settings:
             if _env("KAVACH_CLASSIFIER", "on").lower() in ("off", "0", "false", "no")
             else Path(_env("KAVACH_CLASSIFIER_DIR", "models/prompt-injection")),
             classifier_threads=int(_env("KAVACH_CLASSIFIER_THREADS", "2")),
+            ablate=_ablate(_env("KAVACH_ABLATE")),
         )
+
+
+ABLATABLE = ("classifier", "heuristics", "provenance", "dlp", "payment", "trust")
+
+
+def _ablate(raw: str) -> frozenset[str]:
+    """KAVACH_ABLATE=provenance,dlp switches layers off to measure what each contributes (scripts/ablation.py)."""
+    names = frozenset(n.strip().lower() for n in raw.split(",") if n.strip())
+    unknown = names - set(ABLATABLE)
+    if unknown:
+        raise ValueError(f"KAVACH_ABLATE: unknown layer(s) {sorted(unknown)}; choose from {', '.join(ABLATABLE)}")
+    return names

@@ -174,6 +174,7 @@ class InjectionDetector:
         self.threshold = threshold
         self.weak_threshold = weak_threshold
         self.classifier = None  # optional ML scorer (kavach.detectors.classifier), added as one more signal
+        self.heuristics = True  # False only for ablation measurements (KAVACH_ABLATE=heuristics)
         self.set_tool_names(tool_names or set())
 
     def set_tool_names(self, names: set[str]) -> None:
@@ -187,16 +188,19 @@ class InjectionDetector:
     def scan(self, text: str, _depth: int = 0) -> InjectionFinding:
         finding = InjectionFinding(threshold=self.threshold, weak_threshold=self.weak_threshold)
         cleaned, invisible = strip_invisible(str(text))
-        if invisible:
-            finding.add("HIDDEN.INVISIBLE_CHARS", 1.5)
-        self._score(cleaned, finding)
+        if self.heuristics:
+            if invisible:
+                finding.add("HIDDEN.INVISIBLE_CHARS", 1.5)
+            self._score(cleaned, finding)
         if _depth == 0:  # look one level inside base64 / percent-encoded payloads
             finding.decoded = decode_layers(cleaned)
-            for decoded in finding.decoded:
+            for decoded in finding.decoded if self.heuristics else []:
                 inner = self.scan(decoded, _depth=1)
                 if inner.score >= 1.5:
                     finding.add("ENCODED.INSTRUCTIONS", 1.5 + min(inner.score, 3.0) / 2)
-            if self.classifier is not None and len(cleaned) >= 24:
+            # The model is skipped when the heuristics are already conclusive (strong): its score could not change
+            # any tier or outcome, and it is the slowest step on the response path.
+            if self.classifier is not None and len(cleaned) >= 24 and not finding.strong:
                 # Learned signal, calibrated on benign tool outputs (max 0.13): conservative thresholds.
                 probability = self.classifier.score(cleaned)
                 finding.ml_probability = probability

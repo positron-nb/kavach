@@ -200,6 +200,13 @@ def _parse_bundle(directory: Path) -> PolicyBundle:
         patterns = [re.compile(p) for p in org.get("high_privilege_patterns") or []]
     except re.error as e:
         raise PolicyError(f"org.yaml: bad high_privilege_patterns regex: {e}") from e
+    trust = org.get("adaptive_trust") or {}
+    try:
+        valid_trust = isinstance(trust, dict) and 0.0 <= float(trust.get("step_up_below", 0.5)) <= 1.0
+    except (TypeError, ValueError):
+        valid_trust = False
+    if not valid_trust:
+        raise PolicyError("org.yaml: adaptive_trust.step_up_below must be a number between 0 and 1")
     return PolicyBundle(
         version="sha256:" + digest.hexdigest()[:16],
         org=org,

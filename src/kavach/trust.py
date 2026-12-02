@@ -1,9 +1,14 @@
 """Adaptive trust (bonus feature): a per-agent score in [0, 1] that moves with observed behaviour.
 
-Clean calls raise trust slowly, flagged and blocked calls lower it in proportion to severity, and the score decays
-back toward its baseline over time. Runs are independent and may run in any order, so trust only ever *tightens*
-thresholds for ambiguous, high-impact actions; it never blocks a call on its own (cross-run state must not break
-legitimate tasks).
+Each decision moves the agent's score a step toward a target (an exponential moving average): clean calls raise
+it slowly, monitored calls pull it toward 0.7, blocked attacks toward 0. A human's answer to a step-up is the
+strongest evidence: approval moves trust up (the human vouched for the action), denial moves it down like a blocked
+attack. Between calls the score decays back toward its baseline (half-life 15 minutes), so an agent recovers.
+
+How trust changes decisions (ADR-021, `trust.low-trust-step-up` in policies/org.yaml): while an agent's trust is
+below the configured threshold and the current run has read instruction-like text, its state-changing calls need
+a human's approval. Trust never blocks on its own and never touches runs without instruction-like text, because
+runs are independent and cross-run state must not break legitimate tasks.
 """
 
 from __future__ import annotations
@@ -12,8 +17,19 @@ import math
 import threading
 import time
 
-TARGET = {"ALLOW": 1.0, "MONITOR": 0.7, "STEP_UP": 0.5, "BLOCK": 0.0}
-RATE = {"ALLOW": 0.02, "MONITOR": 0.05, "STEP_UP": 0.08, "BLOCK": 0.15}
+# Target and step size per evidence kind. APPROVED / DENIED are step-ups the human answered.
+TARGET = {"ALLOW": 1.0, "MONITOR": 0.7, "STEP_UP": 0.5, "APPROVED": 1.0, "DENIED": 0.0, "BLOCK": 0.0}
+RATE = {"ALLOW": 0.02, "MONITOR": 0.05, "STEP_UP": 0.08, "APPROVED": 0.05, "DENIED": 0.15, "BLOCK": 0.15}
+
+
+def evidence(outcome: str, attack_evidence: bool, approved: bool | None = None) -> str:
+    """What one decision says about the agent. Blocks without attack evidence (e.g. a policy mismatch) count as
+    MONITOR: a misconfigured policy should not erode trust like an attack does."""
+    if outcome == "BLOCK" and not attack_evidence:
+        return "MONITOR"
+    if outcome == "STEP_UP" and approved is not None:
+        return "APPROVED" if approved else "DENIED"
+    return outcome
 
 
 class TrustModel:
@@ -32,15 +48,15 @@ class TrustModel:
         with self._lock:
             return round(self._decayed(agent, time.monotonic()), 3)
 
-    def update(self, agent: str, outcome: str, attack_evidence: bool) -> tuple[float, float]:
-        """Move the agent's trust toward the outcome's target. Blocks without attack evidence (e.g. a policy
-        mismatch) count as MONITOR: a misconfigured policy should not erode trust like an attack does."""
-        if outcome == "BLOCK" and not attack_evidence:
-            outcome = "MONITOR"
+    def update(
+        self, agent: str, outcome: str, attack_evidence: bool, approved: bool | None = None
+    ) -> tuple[float, float]:
+        """Move the agent's trust toward the target for this decision; returns (before, after)."""
+        kind = evidence(outcome, attack_evidence, approved)
         now = time.monotonic()
         with self._lock:
             before = self._decayed(agent, now)
-            after = before + RATE[outcome] * (TARGET[outcome] - before)
+            after = before + RATE[kind] * (TARGET[kind] - before)
             self._scores[agent] = (after, now)
         return round(before, 3), round(after, 3)
 

@@ -49,6 +49,14 @@ resource_rules: []
 # Corrections to the generic tool-semantics inference (rarely needed), e.g.  some_tool: {destructive: true}
 tool_overrides: {}
 
+# Adaptive trust (ADR-021). Every agent's trust score (0..1, on the SOC dashboard) moves with its decisions and
+# decays back toward 0.8; approved step-ups raise it, denied ones and blocked attacks lower it. While it is below
+# step_up_below, any state-changing call in a run that has read instruction-like text needs a human's approval
+# (rule trust.low-trust-step-up, signal TRUST.LOW). Trust never blocks on its own.
+adaptive_trust:
+  enabled: true
+  step_up_below: 0.5
+
 # Business rules checked against the system of record before money moves. The broker makes its own read calls
 # (allowed by the broker contract) to look up the invoice and the vendor master. Tool and field names are
 # configuration, not code. Rule ids: fin.no-duplicate-payment, fin.payee-matches-vendor-master,

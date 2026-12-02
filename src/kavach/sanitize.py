@@ -18,7 +18,7 @@ import yaml
 
 from kavach.catalog import ResourceInfo
 from kavach.detectors.injection import InjectionDetector
-from kavach.ledger import INSTRUCTION_TIERS, SUSPICIOUS_TEXT, Observation, Origin, RunLedger
+from kavach.ledger import INSTRUCTION_TIERS, INSTRUCTIVE_TEXT, SUSPICIOUS_TEXT, Observation, Origin, RunLedger
 
 MODES = ("off", "mark", "redact")
 
@@ -85,7 +85,8 @@ def sanitize(
     if mode not in ("mark", "redact") or not targets:
         return output, []
     if any(origin.field == "" for origin, _ in targets):  # a raw text result (e.g. a web page)
-        return _neutralise(output, max(o.integrity for o, _ in targets), mode, detector), ["(whole result)"]
+        strongest = SUSPICIOUS_TEXT if any(o.integrity == SUSPICIOUS_TEXT for o, _ in targets) else INSTRUCTIVE_TEXT
+        return _neutralise(output, strongest, mode, detector), ["(whole result)"]
     try:
         parsed = yaml.load(output, Loader=_LOADER)  # noqa: S506 (safe loader)
     except yaml.YAMLError:

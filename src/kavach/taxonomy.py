@@ -170,6 +170,17 @@ SIGNALS: dict[str, SignalInfo] = {
         (LLM01, ASI01, ASI06, ATLAS_PI_INDIRECT, ATLAS_CTX_POISON),
         "Treat the content as data; the source record should be cleaned by its owner.",
     ),
+    "TRUST.LOW": SignalInfo(
+        "Agent trust below the step-up threshold",
+        (ASI10, ASI01),
+        "A human approves this change; the agent's trust recovers with clean activity and approved step-ups. Review "
+        "its recent blocked or denied actions.",
+    ),
+    "trust.low-trust-step-up": SignalInfo(
+        "Low-trust agents need approval for changes in runs that read instruction-like text",
+        (ASI10, ASI01),
+        "Approve or deny the change; tune adaptive_trust.step_up_below in policies/org.yaml if needed.",
+    ),
     "RESPONSE.SANITIZED": SignalInfo(
         "Tool result neutralised before the agent read it",
         (LLM01, ASI01, ASI06, ATLAS_PI_INDIRECT),

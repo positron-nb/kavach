@@ -38,6 +38,7 @@ from kavach.tools import ToolSemantics
 OUTCOME_ORDER = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
 POLICY_WEIGHT = {"BLOCK": 4.0, "STEP_UP": 2.0, "MONITOR": 0.8}
 BIAS = -3.0
+TRUST_POLICY_ID = "trust.low-trust-step-up"  # configured under adaptive_trust in policies/org.yaml
 DISPLAY = {
     "ALLOW": "Allowed",
     "MONITOR": "Allowed with monitoring",
@@ -190,6 +191,7 @@ class DecisionEngine:
     def __init__(self, catalog: Catalog, detector: InjectionDetector) -> None:
         self.catalog = catalog
         self.detector = detector
+        self.ablate: frozenset[str] = frozenset()  # layers switched off for ablation measurements only
 
     # ------------------------------------------------------------------ helpers
     def internal_domains(self, bundle: PolicyBundle) -> set[str]:
@@ -256,7 +258,8 @@ class DecisionEngine:
 
         changing = sem.state_changing
         critical = sem.critical(ctx.args)
-        for arg, value, role in self._salient(ctx):
+        provenance = "provenance" not in self.ablate
+        for arg, value, role in self._salient(ctx) if provenance else []:
             prov = ledger.provenance(value)
             label = f"{arg}={_short(value)}"
             signal = _provenance_signal(sem, role, prov, label, changing, critical)
@@ -291,7 +294,7 @@ class DecisionEngine:
                         "FIN.PAYEE_UNVERIFIED", 0.8, f"{label} was not seen in any system of record this run", "MONITOR"
                     )
                 )
-        if changing:
+        if changing and provenance:
             for name in sem.free_text_args:
                 content = ctx.args.get(name)
                 origin = ledger.copied_from_injection(content) if isinstance(content, str) and content.strip() else None
@@ -308,7 +311,10 @@ class DecisionEngine:
                     break
 
         if sem.action == "egress":
-            signals.extend(self._egress_signals(ctx))
+            egress = self._egress_signals(ctx)
+            if "dlp" in self.ablate:
+                egress = [s for s in egress if not s.id.startswith(("DLP.", "FIN.CARD"))]
+            signals.extend(egress)
         if ctx.facts.get("payment") is not None:
             payment_signals = self._payment_signals(ctx, ctx.facts["payment"])
             signals.extend(payment_signals)
@@ -322,7 +328,29 @@ class DecisionEngine:
                     "MONITOR",
                 )
             )
+            low_trust = None if "trust" in self.ablate else self._trust_signal(ctx)
+            if low_trust is not None:
+                signals.append(low_trust)
+                policy_ids.append(TRUST_POLICY_ID)
         return self._verdict(ctx, signals, policy_ids)
+
+    @staticmethod
+    def _trust_signal(ctx: CallContext) -> Signal | None:
+        """Adaptive trust (ADR-021): a state-changing call, in a run that has read instruction-like text, by an
+        agent whose trust has fallen below the policy threshold, goes to a human. Never a block."""
+        cfg = ctx.bundle.org.get("adaptive_trust") or {}
+        trust = ctx.facts.get("trust")
+        if trust is None or not cfg.get("enabled", True):
+            return None
+        threshold = float(cfg.get("step_up_below", 0.5))
+        if trust >= threshold:
+            return None
+        return Signal(
+            "TRUST.LOW",
+            1.0,
+            f"{ctx.agent}'s trust is {trust:.2f}, below {threshold:.2f}, after recent blocked or denied actions",
+            "STEP_UP",
+        )
 
     def _payment_signals(self, ctx: CallContext, facts: dict) -> list[Signal]:
         """Business rules against the system of record (looked up by the broker before money moves)."""

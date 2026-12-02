@@ -93,8 +93,11 @@ class Broker:
         self.policy = PolicyStore(settings.policy_dir, on_reload=self._policy_reloaded)
         self.fail_modes = FailModes.load(Path(settings.extra.get("fail_modes", "config/fail_modes.yaml")))
         self.detector = InjectionDetector()
-        self.detector.classifier = load_classifier(settings.classifier_dir, settings.classifier_threads)
+        if "classifier" not in settings.ablate:
+            self.detector.classifier = load_classifier(settings.classifier_dir, settings.classifier_threads)
+        self.detector.heuristics = "heuristics" not in settings.ablate
         self.engine = DecisionEngine(self.catalog, self.detector)
+        self.engine.ablate = settings.ablate
         self.trust = TrustModel()
         self.ledgers = LedgerStore()
         self.bindings = RunBinding()
@@ -239,8 +242,10 @@ class Broker:
         if not self.audit_ok and sem.state_changing:
             verdict = self._forced(call, "FAILMODE.AUDIT_UNAVAILABLE", "the audit trail cannot be written")
             return self._finish(call, identity, verdict, started, executed=False)
-        if sem.money_movement and bundle.profile(call.agent).grant(tool, sem.action) != "deny":
+        payments_checked = "payment" not in self.settings.ablate
+        if payments_checked and sem.money_movement and bundle.profile(call.agent).grant(tool, sem.action) != "deny":
             call.facts["payment"] = await self._verify_payment(call)
+        call.facts["trust"] = self.trust.score(call.agent)  # adaptive trust feeds the decision (ADR-021)
 
         try:
             verdict = await asyncio.wait_for(
@@ -404,7 +409,7 @@ class Broker:
         error = (not executed) if is_error is None else is_error
         before = after = None
         if identity.verified:
-            before, after = self.trust.update(call.agent, verdict.outcome, verdict.attack_evidence)
+            before, after = self.trust.update(call.agent, verdict.outcome, verdict.attack_evidence, approved)
         if not executed and verdict.attack_evidence:
             call.ledger.blocked += 1
         record = {
@@ -479,6 +484,7 @@ class Broker:
                 "upstream_connected": self.upstream.connected,
                 "policy_version": self.policy.bundle.version,
                 "policy_engine": self.policy.bundle.engine_name,
+                "ablated_layers": sorted(self.settings.ablate),
                 "classifier": None
                 if self.detector.classifier is None
                 else {"model": self.detector.classifier.model_name, "calls": self.detector.classifier.calls},
@@ -560,6 +566,8 @@ async def serve(settings: Settings) -> None:
         settings.audit_log,
         broker.signer.public_b64,
     )
+    if settings.ablate:
+        log.warning("ABLATION MODE: layers switched off: %s (measurement only)", ", ".join(sorted(settings.ablate)))
     config = uvicorn.Config(app, host=settings.host, port=settings.port, log_level="warning")
     try:
         await uvicorn.Server(config).serve()
