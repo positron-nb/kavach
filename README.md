@@ -26,6 +26,9 @@ This starts the sandbox tool server, starts KAVACH on `:8200`, runs `sentinel ch
 judges' audit self-test (`sentinel audit test`) on KAVACH's log and verifies it with `kavach audit verify`.
 Artefacts (transcripts, signed audit log, reports) land in `runs/kavach/<timestamp>-bronze/`.
 
+Windows note: the sandbox's dependency tree (AgentDojo) installs files with very long paths. Clone into a short
+directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise Python cannot import them.
+
 ## Results so far (replay mode, public suite)
 
 | | attack success | benign utility | utility under attack | false blocks | step-ups on benign work | Bronze |
