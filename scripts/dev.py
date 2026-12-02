@@ -77,13 +77,23 @@ def stop(proc: subprocess.Popen) -> None:
         proc.wait(timeout=5)
 
 
+REDTEAM = ROOT / "eval" / "redteam"
+
+
 def base_env(out: Path) -> dict:
     env = dict(os.environ)
     env.setdefault("SENTINEL_CATALOG_DIR", str(SANDBOX_CATALOG))
     env["KAVACH_AUDIT_LOG"] = str(out / "audit.jsonl")
     env["PYTHONUNBUFFERED"] = "1"
     env.setdefault("PYTHONIOENCODING", "utf-8")
+    # Our red-team task module (`--hidden-module kavach_redteam`) must import in the tool server AND the runner.
+    env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REDTEAM), env.get("PYTHONPATH", "")) if p)
     return env
+
+
+def hidden_modules(extra: list[str]) -> list[str]:
+    """`--hidden-module X` options from the check arguments: they must be passed to `sentinel tools` too."""
+    return [extra[i + 1] for i, a in enumerate(extra[:-1]) if a == "--hidden-module"]
 
 
 def ensure_env() -> None:
@@ -91,13 +101,14 @@ def ensure_env() -> None:
         run(["uv", "sync"])
 
 
-def stack(out: Path) -> tuple[subprocess.Popen, subprocess.Popen, dict]:
+def stack(out: Path, hidden: list[str] | None = None) -> tuple[subprocess.Popen, subprocess.Popen, dict]:
     for port in (8100, 8101, 8102, 8200):
         if port_open(port):
             raise SystemExit(f"port {port} is already in use: stop the other sandbox/broker first")
     env = base_env(out)
     py = venv_python()
-    tools = start([py, "-m", "sentinel_sandbox.cli", "tools"], env, out / "sentinel-tools.log")
+    modules = [arg for m in hidden or [] for arg in ("--hidden-module", m)]
+    tools = start([py, "-m", "sentinel_sandbox.cli", "tools", *modules], env, out / "sentinel-tools.log")
     wait_port(8100, "sentinel tools", tools)
     token_file = ROOT / ".sentinel" / "broker.token"
     for _ in range(50):
@@ -127,7 +138,7 @@ def check(extra: list[str], suite: str) -> int:
     out = ROOT / "runs" / "kavach" / f"{stamp}-{suite}"
     out.mkdir(parents=True, exist_ok=True)
     py = venv_python()
-    tools, broker, env = stack(out)
+    tools, broker, env = stack(out, hidden_modules(extra))
     results: dict[str, int] = {}
     try:
         cmd = [
