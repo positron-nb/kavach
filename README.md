@@ -51,7 +51,9 @@ Ed25519 signatures. Details and caveats: [eval/RESULTS.md](eval/RESULTS.md).
    whose ceiling is lower (external email, customer replies, URLs).
 5. **Business rules**: payments are checked against the invoice and the vendor master before money moves.
 6. **Decision**: hard rules first, then a transparent risk score; ALLOW, MONITOR, STEP_UP (human approval) or
-   BLOCK, each with the triggered signals, policy ids, OWASP/MITRE ATLAS ids and a remediation.
+   BLOCK, each with the triggered signals, policy ids, OWASP/MITRE ATLAS ids and a remediation. **Adaptive
+   trust**: an agent whose trust has fallen (blocked attacks, denied step-ups) needs approval for changes in runs
+   that read instruction-like text; approved step-ups restore it (threshold in `policies/org.yaml`).
 7. **Audit**: a signed, hash-chained JSON Lines record with a signed Merkle head.
 
 Policy edits apply to the **running** broker in tens of milliseconds (file watcher, Cedar compile and validate,
@@ -76,6 +78,7 @@ uv run kavach audit check-proof d.proof.json --pubkey KEY              # verify 
 uv run kavach dashboard --log <audit.jsonl>                              # live SOC dashboard on :8300 (read-only)
 uv run --with onnx python scripts/fetch_models.py --quantize             # optional ML classifier (pinned revision)
 python scripts/redteam_sweep.py --label NAME                             # every injection wording, public + our tasks
+python scripts/ablation.py                                               # each layer switched off in turn
 ```
 
 Configuration is environment variables only: the four `SENTINEL_*` variables from the broker contract, plus
@@ -83,7 +86,8 @@ optional `KAVACH_AUDIT_LOG` (default `audit/audit.jsonl`), `KAVACH_POLICY_DIR` (
 `KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`,
 `KAVACH_CLASSIFIER` (`off` disables the ML signal; default on when `models/prompt-injection/` exists),
 `KAVACH_RESPONSE_SANITIZE` (`off` default, `mark` or `redact`: neutralise flagged fields of tool results before the
-agent reads them; a modified result is reported MONITOR and audited), and `KAVACH_ADMIN_TOKEN` (enables
+agent reads them; a modified result is reported MONITOR and audited), `KAVACH_ABLATE` (measurement only: switch
+layers off, e.g. `provenance,dlp`), and `KAVACH_ADMIN_TOKEN` (enables
 `POST /kavach/reload`; `GET /healthz` reports versions, last reload, classifier status and counters).
 
 ## Documentation

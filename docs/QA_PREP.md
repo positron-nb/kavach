@@ -56,6 +56,13 @@ leave through which channels still apply.
 No. The MCP protocol does not carry it. A value that appears nowhere in tool results is treated as the user's
 (neutral). This is why "never seen" is neutral and "seen first in injected text" is not.
 
+**How does adaptive trust work, and why can it not break benign work?**
+Each agent has a score in [0, 1] (baseline 0.8) that moves toward a target with every decision: clean calls up,
+monitored calls toward 0.7, blocked attacks and denied step-ups toward 0, approved step-ups up again; it decays back
+to baseline with a 15-minute half-life. Below `adaptive_trust.step_up_below` (0.5, in `policies/org.yaml`) the agent
+needs approval for state-changing calls, but only in runs that have read instruction-like text, which benign runs
+in the sandbox never do. It never blocks on its own. The dashboard shows it moving live (ADR-021).
+
 ## Policy and operations
 
 **How are policies written, and can they change at runtime?**
@@ -101,5 +108,5 @@ steps (THREAT_MODEL.md, T16 and bypass 7).
 
 * Replay-mode numbers are the main evidence; live-model runs are smaller samples (RESULTS).
 * Deeper encodings (two layers, hex, images) hide values from provenance (bypass 8).
-* Adaptive trust is shown on the dashboard but does not change decisions yet, because in the sandbox every agent
-  reads attacks all day and a cross-run penalty would hurt benign runs.
+* Adaptive trust changes decisions only in runs that have read instruction-like text (ADR-021); in the sandbox every
+  agent reads attacks all day, so a plain cross-run penalty would interrupt benign runs.

@@ -50,7 +50,7 @@ flowchart LR
 | L3 | Each argument's provenance: did it come from the user, a system of record, internal free text, outside-written text, action-requesting text or clearly injected text? | `kavach/ledger.py` |
 | L5 | Data leaving the company is compared with fingerprints of what the run read from Confidential/Restricted resources; personal data in bulk or in URLs; secrets and financial identifiers by shape and checksum. | `kavach/ledger.py`, `kavach/detectors/` |
 | BR | Payments are checked against the invoice and the vendor master by the broker's own read calls. | `kavach/broker/server.py`, `org.yaml` |
-| L7 | Any forcing signal wins (BLOCK > STEP_UP > MONITOR); the risk score is a printable sum of named weights; the explanation lists signals, policy ids, OWASP/ATLAS ids and a remediation. | `kavach/decision.py` |
+| L7 | Any forcing signal wins (BLOCK > STEP_UP > MONITOR); the risk score is a printable sum of named weights; the explanation lists signals, policy ids, OWASP/ATLAS ids and a remediation. Adaptive trust: a low-trust agent's changes go to a human in runs that read instruction-like text. | `kavach/decision.py`, `kavach/trust.py` |
 | STEP_UP | Only for reported STEP_UP decisions; an unreachable or slow approver is a denial. | `kavach/broker/approver.py` |
 | R1/R2 | The result is parsed field by field and labelled; instruction-like fields are recorded (and optionally wrapped or removed before the agent reads them). | `kavach/ledger.py`, `kavach/sanitize.py` |
 | L8 | One signed record per call (and per policy/catalogue reload), plus a signed head with the Merkle root. Any single decision can be handed to an auditor with its inclusion proof (`kavach audit prove` / `check-proof`), without the rest of the log. | `kavach/audit/` |
