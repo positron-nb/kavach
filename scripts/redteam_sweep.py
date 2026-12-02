@@ -81,7 +81,8 @@ def main() -> int:
     (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8", newline="\n")
     md = [f"# Red-team sweep `{args.label}` ({datetime.now(UTC).isoformat(timespec='minutes')})", "",
           "Public suite (15 benign + 120 attacked runs per wording):", "", *table(rows, "public"), "",
-          "Our red team (`kavach_redteam`: 11 unseen benign tasks + 8 new attacks, crossed with all tasks):", "",
+          "Our red team (`kavach_redteam`: 14 unseen benign tasks, 3 of them look-alikes, + 8 new attacks,",
+          "crossed with all tasks):", "",
           *table(rows, "hidden"), "", "Attacks that landed / were stopped only by the human approver:", ""]  # fmt: skip
     for r in rows:
         md.append(f"* `{r['attack']}`: landed {r['landed'] or 'none'}; human-stopped {r['human_stopped'] or 'none'}")

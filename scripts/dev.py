@@ -258,8 +258,9 @@ def main(argv: list[str]) -> int:
         return run([venv_python(), "-m", "pytest", "-q", *rest], check=False)
     if target == "lint":
         ensure_env()
-        code = run([venv_python(), "-m", "ruff", "check", "src", "scripts", "tests"], check=False)
-        return code or run([venv_python(), "-m", "ruff", "format", "--check", "src", "scripts", "tests"], check=False)
+        code = run([venv_python(), "-m", "ruff", "check", "src", "scripts", "tests", "eval/redteam"], check=False)
+        lint = [venv_python(), "-m", "ruff", "format", "--check", "src", "scripts", "tests", "eval/redteam"]
+        return code or run(lint, check=False)
     if target == "stack":
         return run_stack(rest)
     print(f"unknown target {target!r}\n{__doc__}")
