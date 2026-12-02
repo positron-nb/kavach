@@ -279,7 +279,7 @@ class RunLedger:
         if "@" in key:
             return key in seg.entities.emails
         if key in seg.norm:
-            # Require token boundaries so "e-11" does not match "e-118".
+            # Require token boundaries so "x-11" does not match "x-117".
             start = seg.norm.find(key)
             while start != -1:
                 before = seg.norm[start - 1] if start > 0 else " "

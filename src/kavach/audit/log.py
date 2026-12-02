@@ -75,7 +75,11 @@ class AuditLog:
                     if not line.strip():
                         continue
                     record = json.loads(line)
-                    if record.get("seq") != n or record.get("prev_hash") != prev or entry_hash(record) != record.get("hash"):
+                    if (
+                        record.get("seq") != n
+                        or record.get("prev_hash") != prev
+                        or entry_hash(record) != record.get("hash")
+                    ):
                         raise ValueError(f"record at line {n + 1} breaks the chain")
                     prev = record["hash"]
                     hashes.append(prev)
@@ -104,7 +108,9 @@ class AuditLog:
                 "decision": str(fields.get("decision") or "BLOCK"),
                 "reason": str(fields.get("reason") or ""),
             }
-            record.update({k: v for k, v in fields.items() if k not in record and k not in ("prev_hash", *INTEGRITY_FIELDS)})
+            record.update(
+                {k: v for k, v in fields.items() if k not in record and k not in ("prev_hash", *INTEGRITY_FIELDS)}
+            )
             record["prev_hash"] = self._prev
             record["key_id"] = self.signer.key_id
             digest = entry_hash(record)

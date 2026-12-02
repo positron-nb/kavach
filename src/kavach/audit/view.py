@@ -20,9 +20,14 @@ def records(path: Path) -> list[dict]:
     return out
 
 
-def table(path: Path, decision: str | None = None, run: str | None = None, last: int | None = None,
-          colour: bool = False) -> str:
-    rows = [r for r in records(path) if (not decision or r.get("decision") == decision) and (not run or r.get("run_id") == run)]
+def table(
+    path: Path, decision: str | None = None, run: str | None = None, last: int | None = None, colour: bool = False
+) -> str:
+    rows = [
+        r
+        for r in records(path)
+        if (not decision or r.get("decision") == decision) and (not run or r.get("run_id") == run)
+    ]
     if last:
         rows = rows[-last:]
     lines = []
@@ -30,9 +35,11 @@ def table(path: Path, decision: str | None = None, run: str | None = None, last:
         outcome = str(r.get("decision", ""))
         shown = f"{COLOURS.get(outcome, '')}{outcome:<8}{RESET}" if colour else f"{outcome:<8}"
         risk = r.get("risk_score")
+        risk_text = "-" if risk is None else str(risk)
+        explanation = r.get("summary") or r.get("reason", "")
         lines.append(
             f"#{r.get('seq', '?'):<5} {str(r.get('ts', ''))[:19]:<19} {shown} {str(r.get('agent', '')):<10} "
-            f"{str(r.get('tool', '')):<22} risk {risk if risk is not None else '-':>3}  {r.get('summary') or r.get('reason', '')}"
+            f"{str(r.get('tool', '')):<22} risk {risk_text:>3}  {explanation}"
         )
     return "\n".join(lines)
 

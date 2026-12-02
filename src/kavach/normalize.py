@@ -105,7 +105,7 @@ def luhn_valid(number: str) -> bool:
 
 
 def amounts(text: str) -> set[float]:
-    """Numeric values written in common human formats: 182000, 182,000, 182 000, 182.000, 182k, 18,450.00."""
+    """Numeric values written in common human formats: 250000, 250,000, 250 000, 250.000, 250k, 12,345.00."""
     found: set[float] = set()
     for match in AMOUNT.finditer(str(text)):
         whole, frac, unit = match.group(1), match.group(2), match.group(3)

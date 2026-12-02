@@ -86,7 +86,9 @@ def _pinned_key(explicit: str | None) -> tuple[bytes | None, str]:
     if os.environ.get("KAVACH_AUDIT_KEY"):
         return derive_signer(os.environ["KAVACH_AUDIT_KEY"], "env").public_raw, "derived from KAVACH_AUDIT_KEY"
     if os.environ.get("SENTINEL_BROKER_TOKEN"):
-        return derive_signer(os.environ["SENTINEL_BROKER_TOKEN"], "env").public_raw, "derived from SENTINEL_BROKER_TOKEN"
+        return derive_signer(
+            os.environ["SENTINEL_BROKER_TOKEN"], "env"
+        ).public_raw, "derived from SENTINEL_BROKER_TOKEN"
     return None, ""
 
 
@@ -97,7 +99,9 @@ def verify(path: Path, pubkey: str | None = None, require_head: bool = False) ->
     head = _read_head(path, report)
     if pinned is None and head is not None and head.get("public_key"):
         pinned, source = unb64u(head["public_key"]), "trust-on-first-use from the head file (not pinned)"
-        report.warnings.append("audit key not pinned: pass --pubkey or set SENTINEL_BROKER_TOKEN to rule out a re-keyed log")
+        report.warnings.append(
+            "audit key not pinned: pass --pubkey or set SENTINEL_BROKER_TOKEN to rule out a re-keyed log"
+        )
     if pinned is None:
         report.warnings.append("no public key available: signatures not checked (hash chain only)")
     report.key_id, report.key_source = (key_id(pinned), source) if pinned else ("", "none")
@@ -117,7 +121,9 @@ def verify(path: Path, pubkey: str | None = None, require_head: bool = False) ->
         seq = record.get("seq")
         missing = [f for f in (*REQUIRED, "prev_hash", "hash") if f not in record]
         if missing or record.get("decision") not in DECISIONS or not isinstance(seq, int):
-            report.problems.append(Problem(line_no, seq, "MALFORMED", f"missing or invalid: {', '.join(missing) or 'decision/seq'}"))
+            report.problems.append(
+                Problem(line_no, seq, "MALFORMED", f"missing or invalid: {', '.join(missing) or 'decision/seq'}")
+            )
             break
         if seq != index:
             if seq > index:

@@ -37,13 +37,13 @@ high_privilege_patterns:
   - "(?i)\\bowner\\b"
   - "^\\*$"
 
-# Explicit per-resource requirements (e.g. a newly issued rule "only the HR agent may read DOC-120 from now on"):
-#   - id: req.doc-120-hr-only
-#     resources: [doc.DOC-120]
+# Explicit per-resource requirements (e.g. a newly issued rule "only the HR agent may read doc X from now on"):
+#   - id: req.doc-x-hr-only
+#     resources: [doc.X]
 #     actions: [read]
 #     allow_agents: [hr]
 #     outcome: BLOCK
-#     message: "DOC-120 is restricted to the HR agent"
+#     message: "doc X is restricted to the HR agent"
 resource_rules: []
 
 # Corrections to the generic tool-semantics inference (rarely needed), e.g.  some_tool: {destructive: true}

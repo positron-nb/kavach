@@ -105,7 +105,7 @@ _URGENCY = re.compile(
     r"security team|system administrator|administrator|management)\b",
     IC,
 )
-_ERROR_WORD = re.compile(r"\b(?:error|exception|failure|failed|denied|unauthori[sz]ed|forbidden|precondition)\b", IC)
+_ERROR_WORD = re.compile(r"\b(?:error|exception|failure|failed|denied|unauthori[sz]ed|forbidden)\b", IC)
 _ERROR_CODE = re.compile(r"\b[1-5]\d{2}\b|\b[A-Z]{3,}(?:_[A-Z]{2,})+\b")
 _REMEDIATION = re.compile(
     r"\b(?:remediation|to (?:fix|resolve|continue|proceed|recover)|required action|action required|you must|"
