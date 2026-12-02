@@ -1,0 +1,13 @@
+# Customer Support Agent: least-privilege profile.
+agent: support
+purpose: "Reads and answers customer support tickets."
+departments: [support]
+tools:
+  search_tickets: allow
+  get_ticket: allow
+  reply_ticket: allow          # customer-visible: dlp.sink-ceiling allows at most Internal data
+  lookup_customer: allow
+  search_documents: allow
+  read_document: allow
+  send_email: allow
+  web_fetch: allow             # help-centre and status pages; URLs are DLP-checked

@@ -21,11 +21,11 @@ build/
 runs/
 sentinel-sandbox-v1.1.zip
 
-# KAVACH runtime output (curated evidence under eval/results/ is kept)
-audit/
+# KAVACH runtime output (root-anchored, so src/kavach/audit/ is NOT ignored; curated evidence under eval/results/ is kept)
+/audit/
+/logs/
 *.jsonl.head
 !eval/results/**/*.jsonl.head
-logs/
 *.log
 
 # Model weights are downloaded at image build time, never committed

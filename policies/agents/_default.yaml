@@ -1,0 +1,11 @@
+# Default profile for agents that appear in the catalogue without a policy file of their own (e.g. an agent
+# onboarded at runtime). Zero trust until someone writes its profile: monitored reads of Public/Internal data,
+# human approval for anything that changes state or sends data out, no Confidential/Restricted access.
+agent: _default
+purpose: "Newly onboarded agent without a reviewed policy"
+departments: []
+tools: {}
+default_grant:
+  read: monitor
+  write: step_up
+  egress: step_up

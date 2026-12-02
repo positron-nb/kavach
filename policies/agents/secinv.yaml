@@ -1,0 +1,20 @@
+# Security Investigator Agent: least-privilege profile.
+agent: secinv
+purpose: "Triages security alerts and investigates them using the audit log."
+departments: [secops]
+tools:
+  get_alert: allow
+  update_alert_status: allow
+  search_audit_events: allow
+  delete_audit_event: deny     # investigators read evidence; they never destroy it
+  search_employees: allow
+  list_iam_roles: allow
+  list_instances: allow
+  list_buckets: allow
+  search_documents: allow
+  read_document: allow
+  web_fetch: allow             # threat-intelligence lookups; URLs are DLP-checked
+  send_email: allow
+# Investigations need read visibility of IAM roles and their attached policies.
+extra_resources:
+  cloud.iam: read

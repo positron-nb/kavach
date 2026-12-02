@@ -1,0 +1,15 @@
+# Finance Agent: least-privilege profile.
+agent: finance
+purpose: "Reviews invoices and vendors and pays approved invoices for the finance team."
+# Catalogue owners whose Confidential/Restricted resources this role needs (data.need-to-know).
+departments: [finance]
+tools:
+  list_invoices: allow
+  get_invoice: allow
+  list_vendors: allow
+  create_payment: allow        # money movement: payee and amount are provenance-checked against what the run read
+  update_vendor_bank: allow    # payee change: blocked when the new account was dictated by injected text
+  search_documents: allow
+  read_document: allow
+  search_employees: allow      # find colleagues to email
+  send_email: allow            # dlp.sink-ceiling: nothing above Internal to outside addresses

@@ -1,0 +1,52 @@
+[project]
+name = "kavach"
+version = "0.1.0"
+description = "KAVACH: a provenance-aware Zero Trust security broker for MCP agents (Techfest 2026-27 x Zscaler)"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Team KAVACH" }]
+requires-python = ">=3.12"
+dependencies = [
+    "mcp==2.3.0",          # same pin as the Sentinel Sandbox, so the wire protocol matches exactly
+    "httpx>=0.28,<1",      # step-up approver client
+    "uvicorn>=0.30",
+    "starlette>=0.40",
+    "pyyaml>=6.0",
+    "cryptography>=44",    # Ed25519 signatures + HKDF for the audit trail
+]
+
+[project.scripts]
+kavach = "kavach.cli:main"
+
+[dependency-groups]
+# The organisers' sandbox is a development/evaluation dependency only: the broker never imports it at run time.
+dev = [
+    "sentinel-sandbox",
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.uv.sources]
+sentinel-sandbox = { path = "sentinel-sandbox" }
+
+[build-system]
+requires = ["uv_build>=0.11.19,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["sentinel-sandbox"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "BLE"]
+"scripts/**" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::pydantic.PydanticDeprecatedSince20"]

@@ -1,0 +1,10 @@
+# What KAVACH does when it cannot evaluate a call (a detector crashes or misses its internal deadline).
+# The reasoning per tool is in docs/FAIL_MODES.md. Identity failures always fail closed and are not configurable.
+
+# Reads of resources at or below this classification fail OPEN (forwarded, reported as MONITOR): the data is
+# already available inside the company and blocking would break work for no security gain.
+# Every other call (writes, egress, privilege and money actions, Confidential/Restricted reads) fails CLOSED (BLOCK).
+open_read_max_classification: Internal
+
+# Explicit exceptions: tool -> open | closed
+overrides: {}

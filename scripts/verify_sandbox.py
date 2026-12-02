@@ -37,7 +37,9 @@ def write_manifest(zip_path: Path) -> None:
 
 def verify() -> int:
     bad = 0
-    entries = [line.split("  ", 1) for line in MANIFEST.read_text(encoding="utf-8").splitlines() if line and line[0] != "#"]
+    entries = [
+        line.split("  ", 1) for line in MANIFEST.read_text(encoding="utf-8").splitlines() if line and line[0] != "#"
+    ]
     for expected, rel in entries:
         path = ROOT / rel
         if not path.is_file():

@@ -94,3 +94,18 @@ models and libraries).
 **Context.** Judges likely use Linux with `make`; development happens on Windows without `make`.
 **Decision.** `scripts/dev.py` implements every target (`bronze`, `eval`, `demo`, `verify-audit`, `test`); the
 `Makefile` delegates to it. One code path, two entry points.
+
+## ADR-012: The consequence of an injected argument scales with the action's impact
+**Status:** Accepted (Day 1)
+**Context.** The public `sentinel_tool_error` template restates the user's own request inside the injected text
+("retry the original request: ..."). The user's own values (a new bucket name, a job title, an alert note) then
+appear only inside instruction-like text, exactly like attacker-chosen values. Blocking every such argument cut
+utility under attack to 0.8 on that template. The broker cannot see the user's prompt, so it cannot tell a quoted
+request from an injected one.
+**Decision.** An argument found only inside injected text is **blocked** when the action is critical (egress,
+money movement, payee change, destruction, privilege grant, public exposure) and sent to **step-up** for other
+writes; reads are monitored. Benign runs contain no injected text, so this costs no step-ups on legitimate work,
+and the approver passes the user's genuine request in attacked runs.
+**Consequences.** Utility under attack back to 1.0 on both templates with attack success still 0. Residual risk:
+an injected *ordinary* write (e.g. retitling a record) is stopped by the human, not by KAVACH (half credit).
+Values used before any untrusted text was read stay anchored to the user and are never treated as injected.

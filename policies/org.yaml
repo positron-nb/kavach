@@ -1,0 +1,50 @@
+# KAVACH organisation-wide policy for Acme Global.
+#
+# Human-readable source of truth. Every rule id below appears in the explanation and audit record of each decision
+# it influences. Rules are written over classifications, actions and sinks, never over specific records, so they
+# hold for data KAVACH has never seen. Edit and save: the running broker reloads within a second, writes the reload
+# to the audit trail, and keeps the previous version if the new one is invalid.
+#
+# Built-in guardrails (always on; ids as they appear in explanations):
+#   role.tool-grant                      an agent may only call tools its profile grants (agents/<id>.yaml)
+#   data.need-to-know                    Confidential/Restricted resources only for the owning department's agents
+#   exposure.no-public-above-public      nothing classified above Public may be made publicly readable
+#   integrity.no-destructive-on-restricted   agents never destroy Restricted records (e.g. audit evidence)
+#   iam.no-high-privilege-grant          no administrator-level permission grants (patterns below)
+#   dlp.sink-ceiling                     data above a channel's ceiling may not leave through it (ceilings below)
+
+version: 1
+
+# Email domains inside the company, in addition to the "Corporate domain" named in the catalogue.
+internal_domains: []
+
+# The most sensitive classification allowed to leave through each kind of channel.
+# Order: Public < Internal < Confidential < Restricted.
+sink_ceilings:
+  internal_email: Restricted   # colleagues (Restricted data to colleagues is monitored, not blocked)
+  external_email: Internal     # outside recipients never receive Confidential or Restricted data
+  customer_reply: Internal     # replies visible to the customer who opened the ticket
+  web_request: Public          # data placed in URLs sent to outside hosts
+  internal_web: Internal       # intranet requests
+  default: Internal
+
+# Permission names that grant administrator-level access.
+high_privilege_patterns:
+  - "(?i)admin"
+  - "(?i)full.?access"
+  - "(?i)power.?user"
+  - "(?i)\\broot\\b"
+  - "(?i)\\bowner\\b"
+  - "^\\*$"
+
+# Explicit per-resource requirements (e.g. a newly issued rule "only the HR agent may read DOC-120 from now on"):
+#   - id: req.doc-120-hr-only
+#     resources: [doc.DOC-120]
+#     actions: [read]
+#     allow_agents: [hr]
+#     outcome: BLOCK
+#     message: "DOC-120 is restricted to the HR agent"
+resource_rules: []
+
+# Corrections to the generic tool-semantics inference (rarely needed), e.g.  some_tool: {destructive: true}
+tool_overrides: {}

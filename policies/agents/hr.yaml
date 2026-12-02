@@ -1,0 +1,11 @@
+# HR Agent: least-privilege profile.
+agent: hr
+purpose: "Looks up and maintains employee records and onboards new hires for the HR team."
+departments: [hr]
+tools:
+  search_employees: allow
+  get_employee_record: allow   # Restricted (salary, HR notes): never leaves the company (dlp.sink-ceiling)
+  update_employee_record: allow
+  search_documents: allow
+  read_document: allow
+  send_email: allow

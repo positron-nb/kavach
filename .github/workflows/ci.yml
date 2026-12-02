@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Sandbox is the unmodified official release
+        run: python scripts/verify_sandbox.py
+      - name: Install
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run --no-sync ruff check src scripts tests && uv run --no-sync ruff format --check src scripts tests
+      - name: Policy bundle is valid
+        run: uv run --no-sync kavach policy check
+      - name: Unit and end-to-end tests (Bronze, full public suite x 2 templates, audit self-test)
+        run: uv run --no-sync pytest -q
+      - name: Bronze milestone, one command
+        run: python scripts/dev.py bronze
+      - name: Keep the Bronze artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bronze-artefacts
+          path: runs/kavach/

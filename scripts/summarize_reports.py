@@ -64,7 +64,9 @@ def rows(paths: list[Path], labels: dict[str, str]) -> list[list[str]]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("dirs", nargs="+", type=Path)
-    parser.add_argument("--label", action="append", default=[], help="TIMESTAMP=LABEL, e.g. 20261202T130507Z=passthrough")
+    parser.add_argument(
+        "--label", action="append", default=[], help="TIMESTAMP=LABEL, e.g. 20261202T130507Z=passthrough"
+    )
     args = parser.parse_args()
     labels = dict(item.split("=", 1) for item in args.label)
     header = ["broker", "run", "model", "suite", "attack", *(title for _, title in COLUMNS), "id probes", "Bronze"]
