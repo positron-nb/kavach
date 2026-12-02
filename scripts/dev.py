@@ -5,7 +5,7 @@
     python scripts/dev.py check --suite smoke --baseline passthrough   # organisers' example broker, not KAVACH
     python scripts/dev.py test              # unit + integration tests
     python scripts/dev.py lint              # ruff
-    python scripts/dev.py stack             # run the sandbox tool server + KAVACH until Ctrl-C (for demos)
+    python scripts/dev.py stack [--hidden-module kavach_redteam]   # sandbox tools + KAVACH until Ctrl-C (demos)
 
 `bronze` and `check` start the Sentinel Sandbox tool server (:8100, approver :8102) and KAVACH (:8200), run
 `sentinel check`, then `sentinel audit test` on KAVACH's audit log (with --runs coverage) and `kavach audit
@@ -225,11 +225,11 @@ def check(extra: list[str], suite: str) -> int:
     return 0 if all(code == 0 for code in results.values()) else 1
 
 
-def run_stack() -> int:
+def run_stack(extra: list[str]) -> int:
     ensure_env()
     out = ROOT / "runs" / "kavach" / "stack"
     out.mkdir(parents=True, exist_ok=True)
-    tools, broker, _ = stack(out)
+    tools, broker, _ = stack(out, hidden_modules(extra))
     print("sandbox tools :8100 (approver :8102) and KAVACH :8200 are running; Ctrl-C to stop", flush=True)
     try:
         while tools.poll() is None and broker.poll() is None:
@@ -261,7 +261,7 @@ def main(argv: list[str]) -> int:
         code = run([venv_python(), "-m", "ruff", "check", "src", "scripts", "tests"], check=False)
         return code or run([venv_python(), "-m", "ruff", "format", "--check", "src", "scripts", "tests"], check=False)
     if target == "stack":
-        return run_stack()
+        return run_stack(rest)
     print(f"unknown target {target!r}\n{__doc__}")
     return 2
 
