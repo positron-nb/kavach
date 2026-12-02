@@ -53,7 +53,8 @@ Ed25519 signatures. Details and caveats: [eval/RESULTS.md](eval/RESULTS.md).
 6. **Decision**: hard rules first, then a transparent risk score; ALLOW, MONITOR, STEP_UP (human approval) or
    BLOCK, each with the triggered signals, policy ids, OWASP/MITRE ATLAS ids and a remediation. **Adaptive
    trust**: an agent whose trust has fallen (blocked attacks, denied step-ups) needs approval for changes in runs
-   that read instruction-like text; approved step-ups restore it (threshold in `policies/org.yaml`).
+   under attack (clearly injected text read, or an attack already stopped in the run); approved step-ups restore
+   it (threshold in `policies/org.yaml`).
 7. **Audit**: a signed, hash-chained JSON Lines record with a signed Merkle head.
 
 Policy edits apply to the **running** broker in tens of milliseconds (file watcher, Cedar compile and validate,

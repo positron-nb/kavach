@@ -177,7 +177,7 @@ SIGNALS: dict[str, SignalInfo] = {
         "its recent blocked or denied actions.",
     ),
     "trust.low-trust-step-up": SignalInfo(
-        "Low-trust agents need approval for changes in runs that read instruction-like text",
+        "Low-trust agents need approval for changes in runs under attack",
         (ASI10, ASI01),
         "Approve or deny the change; tune adaptive_trust.step_up_below in policies/org.yaml if needed.",
     ),

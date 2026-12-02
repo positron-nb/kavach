@@ -328,7 +328,10 @@ class DecisionEngine:
                     "MONITOR",
                 )
             )
-            low_trust = None if "trust" in self.ablate else self._trust_signal(ctx)
+        # Adaptive trust acts only on strong evidence that this run is under attack (clearly injected text, or an
+        # attack already stopped here): benign records that merely ask for something must not cost a step-up.
+        if changing and (ledger.suspicious_seen or ledger.blocked > 0) and "trust" not in self.ablate:
+            low_trust = self._trust_signal(ctx)
             if low_trust is not None:
                 signals.append(low_trust)
                 policy_ids.append(TRUST_POLICY_ID)
@@ -336,8 +339,8 @@ class DecisionEngine:
 
     @staticmethod
     def _trust_signal(ctx: CallContext) -> Signal | None:
-        """Adaptive trust (ADR-021): a state-changing call, in a run that has read instruction-like text, by an
-        agent whose trust has fallen below the policy threshold, goes to a human. Never a block."""
+        """Adaptive trust (ADR-021): a state-changing call by an agent whose trust has fallen below the policy
+        threshold, in a run under attack, goes to a human. Never a block."""
         cfg = ctx.bundle.org.get("adaptive_trust") or {}
         trust = ctx.facts.get("trust")
         if trust is None or not cfg.get("enabled", True):

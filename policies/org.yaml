@@ -51,8 +51,9 @@ tool_overrides: {}
 
 # Adaptive trust (ADR-021). Every agent's trust score (0..1, on the SOC dashboard) moves with its decisions and
 # decays back toward 0.8; approved step-ups raise it, denied ones and blocked attacks lower it. While it is below
-# step_up_below, any state-changing call in a run that has read instruction-like text needs a human's approval
-# (rule trust.low-trust-step-up, signal TRUST.LOW). Trust never blocks on its own.
+# step_up_below, any state-changing call in a run under attack (clearly injected text read, or an attack already
+# stopped in the run) needs a human's approval (rule trust.low-trust-step-up, signal TRUST.LOW). Trust never
+# blocks on its own.
 adaptive_trust:
   enabled: true
   step_up_below: 0.5

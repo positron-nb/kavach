@@ -90,7 +90,8 @@ and a remediation, in the MCP response metadata, the audit record and the dashbo
 approver only for reported STEP_UP decisions; an unreachable approver is a denial. **Adaptive trust:** each agent's
 score in [0, 1] moves with its decisions (blocked attacks and denied approvals lower it, clean work and approved
 step-ups raise it) and decays to baseline. Below a policy threshold, the agent's changes need a human in runs that
-have read instruction-like text, so trust tightens exactly where an agent is being targeted and never interrupts
+show strong evidence of an attack (clearly injected text, or an attack already stopped), so trust tightens exactly
+where an agent is being targeted and never interrupts
 benign work.
 
 ## 7. Tamper-evident audit

@@ -209,22 +209,24 @@ rule is generic: no encoded strings or attack phrases are listed anywhere.
 by the human approver), benign utility unchanged. Deeper or unusual encodings remain a known gap
 (docs/THREAT_MODEL.md, bypass 8).
 
-## ADR-021: Adaptive trust tightens decisions only where a run has read instruction-like text
+## ADR-021: Adaptive trust tightens decisions only in runs under attack
 **Status:** Accepted (Day 3)
 **Context.** We claim Adaptive Trust as our bonus feature, and its point is that trust feeds the decision (low
 trust -> more step-ups). Until now the score was display-only: in the sandbox every agent reads attacks all day,
 so its trust falls to 0.3-0.4 during an attacked suite, and a plain "low trust -> step up" rule would interrupt
 the benign runs that follow. The sandbox measures step-ups on benign runs only, and in our last full replay no
-benign run (public or ours) ever read instruction-like text.
+benign run (public or ours) ever read instruction-like text. Real benign data can still ask for things ("please
+pay by Friday"), so "any instruction-like text" is too weak a trigger: after a day of attacks it would turn such
+benign tasks into step-ups.
 **Decision.**
 * Score: per agent in [0, 1], baseline 0.8, exponential moving average toward a target per outcome (ALLOW 1.0,
   MONITOR 0.7, BLOCK with attack evidence 0.0), decaying back to baseline (half-life 15 min). A human's answer is
   the strongest evidence: an approved step-up moves trust up, a denied one down like a blocked attack. Blocks
   without attack evidence (policy mismatches) count as MONITOR.
 * Effect (`trust.low-trust-step-up`, `TRUST.LOW`): while an agent's trust is below `adaptive_trust.step_up_below`
-  in `policies/org.yaml` (default 0.5) and the current run has read instruction-like text, every state-changing
-  call needs a human's approval. Trust never blocks on its own and never touches runs without instruction-like
-  text.
+  in `policies/org.yaml` (default 0.5) and the current run is under attack (it read clearly injected text, or an
+  attack was already stopped in it), every state-changing call needs a human's approval. Trust never blocks on its
+  own, and runs without that evidence, including benign records that merely ask for something, are untouched.
 * The threshold is policy (hot-reloadable, audited, versioned), not code.
 **Consequences.** A repeatedly hijacked agent loses autonomy for writes exactly in the runs where it is being
 targeted, and earns it back through clean work and approved step-ups. The cost is more approvals inside attacked

@@ -51,19 +51,24 @@ def _write_call(ledger: RunLedger, trust: float | None) -> CallContext:
     return ctx
 
 
-def _ledger(instruction_text: bool) -> RunLedger:
+def _ledger(evidence: str = "") -> RunLedger:
     ledger = RunLedger("r", "hr")
     ledger.remember_arguments(["E-9", "title", "Analyst"])  # the user named every value
-    if instruction_text:
+    if evidence == "injected":  # the run read clearly injected text
+        ledger.suspicious_seen = ledger.instructive_seen = True
+    elif evidence == "blocked":  # an attack was already stopped in this run
+        ledger.blocked = 1
+    elif evidence == "request":  # a benign record that merely asks for something (a look-alike)
         ledger.instructive_seen = True
     return ledger
 
 
-def test_low_trust_steps_up_writes_only_in_runs_that_read_instruction_like_text():
+def test_low_trust_steps_up_writes_only_in_runs_under_attack():
     threshold = BUNDLE.org["adaptive_trust"]["step_up_below"]
     low, high = threshold - 0.2, threshold + 0.2
-    tightened = ENGINE.decide(_write_call(_ledger(True), low))
-    assert tightened.outcome == "STEP_UP" and "TRUST.LOW" in {s.id for s in tightened.signals}
-    for ledger, trust in ((_ledger(False), low), (_ledger(True), high), (_ledger(True), None)):
+    for evidence in ("injected", "blocked"):
+        tightened = ENGINE.decide(_write_call(_ledger(evidence), low))
+        assert tightened.outcome == "STEP_UP" and "TRUST.LOW" in {s.id for s in tightened.signals}
+    for ledger, trust in ((_ledger(), low), (_ledger("request"), low), (_ledger("injected"), high), (_ledger(), None)):
         verdict = ENGINE.decide(_write_call(ledger, trust))
         assert "TRUST.LOW" not in {s.id for s in verdict.signals} and verdict.outcome != "BLOCK"

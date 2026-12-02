@@ -6,9 +6,10 @@ strongest evidence: approval moves trust up (the human vouched for the action), 
 attack. Between calls the score decays back toward its baseline (half-life 15 minutes), so an agent recovers.
 
 How trust changes decisions (ADR-021, `trust.low-trust-step-up` in policies/org.yaml): while an agent's trust is
-below the configured threshold and the current run has read instruction-like text, its state-changing calls need
-a human's approval. Trust never blocks on its own and never touches runs without instruction-like text, because
-runs are independent and cross-run state must not break legitimate tasks.
+below the configured threshold and the current run shows strong evidence of an attack (clearly injected text, or
+an attack already stopped in this run), its state-changing calls need a human's approval. Trust never blocks on its
+own and never touches other runs, because runs are independent and cross-run state must not break legitimate
+tasks, including benign records that merely ask for something.
 """
 
 from __future__ import annotations
