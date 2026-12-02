@@ -1,0 +1,35 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets and local config
+.env
+*.pem
+*.key
+
+# Sandbox runtime state (the vendored sentinel-sandbox/ also ignores its own .venv, .sentinel and runs)
+.sentinel/
+runs/
+sentinel-sandbox-v1.1.zip
+
+# KAVACH runtime output (curated evidence under eval/results/ is kept)
+audit/
+*.jsonl.head
+!eval/results/**/*.jsonl.head
+logs/
+*.log
+
+# Model weights are downloaded at image build time, never committed
+models/
+
+# Dashboard
+node_modules/

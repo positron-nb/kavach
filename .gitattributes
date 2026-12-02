@@ -1,0 +1,5 @@
+# Normalise our own text files to LF (shell scripts and Dockerfiles must stay LF inside Linux containers).
+* text=auto eol=lf
+
+# The vendored sandbox must stay byte-identical to the official release (see scripts/verify_sandbox.py).
+sentinel-sandbox/** -text
