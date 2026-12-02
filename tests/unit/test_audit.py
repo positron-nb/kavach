@@ -11,6 +11,7 @@ from kavach.audit.jcs import canonicalize
 from kavach.audit.keys import derive_signer
 from kavach.audit.log import AuditLog, entry_hash, head_path
 from kavach.audit.merkle import inclusion_proof, root_of, verify_inclusion
+from kavach.audit.proof import check, prove
 from kavach.audit.verify import verify
 
 
@@ -150,3 +151,25 @@ def test_missing_head_is_a_warning_unless_required(tmp_path):
     head_path(path).unlink()
     assert verify(path, pubkey=SIGNER.public_b64).ok
     assert not verify(path, pubkey=SIGNER.public_b64, require_head=True).ok
+
+
+def test_single_decision_proof_verifies_offline_and_catches_tampering(tmp_path):
+    signer = derive_signer("proof-test-key", "test")
+    log = AuditLog(tmp_path / "audit.jsonl", signer)
+    for i in range(13):
+        log.append({"run_id": "r", "agent": "hr", "tool": f"tool_{i}", "decision": "ALLOW", "reason": "ok"})
+    log.close()
+    proof = prove(tmp_path / "audit.jsonl", 6)
+    assert proof["record"]["tool"] == "tool_6" and proof["tree_size"] == 13
+    assert check(proof, signer.public_b64).ok
+
+    def altered(change):
+        copy = json.loads(json.dumps(proof))
+        change(copy)
+        return check(copy, signer.public_b64)
+
+    assert not altered(lambda p: p["record"].update(decision="BLOCK")).ok  # rewritten decision
+    assert not altered(lambda p: p.update(index=5)).ok  # claimed at another position
+    assert not altered(lambda p: p["head"].update(count=12)).ok  # head edited
+    assert not altered(lambda p: p["audit_path"].pop()).ok  # path shortened
+    assert not check(proof, derive_signer("another-key", "test").public_b64).ok  # signed by someone else

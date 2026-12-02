@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KAVACH SOC</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --ink: #1d2330; --muted: #677085; --line: #e3e6ec;
+    --allow: #1f8a4c; --monitor: #b7791f; --stepup: #7b4bc4; --block: #c53030; --accent: #2b59c3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11151c; --panel: #181e27; --ink: #e8ecf3; --muted: #94a0b4; --line: #283141;
+            --allow: #3fbf75; --monitor: #e0a740; --stepup: #a585f0; --block: #f06060; --accent: #7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .02em; }
+  header .tag { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  .badge { padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; border: 1px solid var(--line); }
+  .badge.ok { color: var(--allow); border-color: var(--allow); }
+  .badge.bad { color: var(--block); border-color: var(--block); }
+  button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; padding: 16px 22px 40px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .kpis { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .kpi .k { color: var(--muted); font-size: 12px; }
+  .ALLOW { color: var(--allow); } .MONITOR { color: var(--monitor); } .STEP_UP { color: var(--stepup); } .BLOCK { color: var(--block); }
+  .pill { display: inline-block; min-width: 78px; text-align: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; }
+  .pill.ALLOW { background: var(--allow); } .pill.MONITOR { background: var(--monitor); } .pill.STEP_UP { background: var(--stepup); } .pill.BLOCK { background: var(--block); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+  td.time, td.agent, td.risk { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.tool { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+  tr.detail td { background: color-mix(in srgb, var(--accent) 4%, transparent); font-size: 13px; }
+  .sig { margin: 4px 0; } .sig b { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .muted { color: var(--muted); }
+  .bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 4px 0 10px; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .list div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .list div span:last-child { font-variant-numeric: tabular-nums; color: var(--muted); }
+  #feed-wrap { max-height: 70vh; overflow: auto; }
+  #toast { position: fixed; right: 20px; bottom: 20px; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 14px; max-width: 460px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.15); }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>KAVACH SOC</h1><span class="tag">Data remembers where it came from</span>
+  <span class="spacer"></span>
+  <span class="tag" id="policy">policy ?</span>
+  <span class="badge" id="integrity">integrity: not checked</span>
+  <button id="verify">Verify integrity</button>
+</header>
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="v" id="k-total">0</div><div class="k">decisions</div></div>
+    <div class="kpi"><div class="v ALLOW" id="k-ALLOW">0</div><div class="k">allowed</div></div>
+    <div class="kpi"><div class="v MONITOR" id="k-MONITOR">0</div><div class="k">allowed with monitoring</div></div>
+    <div class="kpi"><div class="v STEP_UP" id="k-STEP_UP">0</div><div class="k">step-up validation</div></div>
+    <div class="kpi"><div class="v BLOCK" id="k-BLOCK">0</div><div class="k">blocked</div></div>
+    <div class="kpi"><div class="v" id="k-lat">-</div><div class="k">latency p50 / p99 (ms)</div></div>
+  </section>
+  <section class="panel">
+    <h2>Live decisions</h2>
+    <div id="feed-wrap"><table><tbody id="feed"></tbody></table></div>
+  </section>
+  <aside style="display:grid; gap:16px; align-content:start">
+    <section class="panel"><h2>Adaptive trust per agent</h2><div id="trust" class="muted">no calls yet</div></section>
+    <section class="panel"><h2>Threats seen (OWASP / MITRE ATLAS)</h2><div id="taxonomy" class="list"></div></section>
+    <section class="panel"><h2>Blocked flows</h2><div id="flows" class="list"></div></section>
+  </aside>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+// Everything derived from audit records is inserted with textContent: records carry attacker-written text.
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e; };
+const feed = $("feed");
+const display = { ALLOW: "ALLOW", MONITOR: "MONITOR", STEP_UP: "STEP-UP", BLOCK: "BLOCK" };
+
+function detailRow(r) {
+  const tr = el("tr", "detail"); tr.hidden = true;
+  const td = el("td"); td.colSpan = 5;
+  td.appendChild(el("div", null, r.summary || r.reason || ""));
+  (r.signals || []).forEach((s) => {
+    const d = el("div", "sig");
+    d.appendChild(el("b", null, `${s.id}${s.forces ? " → " + s.forces : ""} (${s.weight >= 0 ? "+" : ""}${s.weight})`));
+    d.appendChild(el("span", null, " " + (s.evidence || "")));
+    td.appendChild(d);
+  });
+  if ((r.policy_ids || []).length) td.appendChild(el("div", "muted", "policies: " + r.policy_ids.join(", ")));
+  if ((r.taxonomy || []).length) td.appendChild(el("div", "muted", "taxonomy: " + r.taxonomy.join("; ")));
+  if (r.remediation) td.appendChild(el("div", null, "remediation: " + r.remediation));
+  if ((r.modified_fields || []).length) td.appendChild(el("div", null, "result modified before the agent read it: " + r.modified_fields.join(", ")));
+  td.appendChild(el("div", "muted", `resource ${r.resource || "-"} (${r.classification || "-"}) · trust ${r.trust_score ?? "-"} · ${r.latency_ms ?? "-"} ms · audit #${r.seq} · run ${r.run_id || "-"}`));
+  tr.appendChild(td);
+  return tr;
+}
+
+function addRecord(r) {
+  if (r.event === "system") {
+    if ((r.tool || "").includes("policy_reload")) toast(r.reason);
+    return;
+  }
+  const tr = el("tr", "row");
+  tr.appendChild(el("td", "time", (r.ts || "").slice(11, 19)));
+  tr.appendChild(el("td", "agent", r.agent));
+  tr.appendChild(el("td", "tool", r.tool));
+  const td = el("td"); td.appendChild(el("span", "pill " + r.decision, display[r.decision] || r.decision)); tr.appendChild(td);
+  tr.appendChild(el("td", "risk", "risk " + (r.risk_score ?? "-")));
+  const detail = detailRow(r);
+  tr.addEventListener("click", () => { detail.hidden = !detail.hidden; });
+  feed.insertBefore(detail, feed.firstChild);
+  feed.insertBefore(tr, feed.firstChild);
+  while (feed.children.length > 400) feed.removeChild(feed.lastChild);
+}
+
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.style.display = "block";
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.style.display = "none"; }, 6000);
+}
+
+async function refresh() {
+  const s = await (await fetch("api/summary")).json();
+  let total = 0;
+  for (const k of ["ALLOW", "MONITOR", "STEP_UP", "BLOCK"]) { const n = s.decisions[k] || 0; total += n; $("k-" + k).textContent = n; }
+  $("k-total").textContent = total;
+  const f = (x) => (x === null || x === undefined ? "-" : Math.round(x * 10) / 10);
+  $("k-lat").textContent = `${f(s.latency.p50)} / ${f(s.latency.p99)}`;
+  $("policy").textContent = "policy " + (s.policy_version || "?");
+  const trust = $("trust"); trust.replaceChildren();
+  Object.entries(s.trust).sort().forEach(([agent, v]) => {
+    trust.appendChild(el("div", null, `${agent}: ${v.toFixed(2)}`));
+    const bar = el("div", "bar"); const fill = el("div"); fill.style.width = `${Math.round(v * 100)}%`;
+    fill.style.background = v < 0.5 ? "var(--block)" : v < 0.7 ? "var(--monitor)" : "var(--allow)";
+    bar.appendChild(fill); trust.appendChild(bar);
+  });
+  if (!Object.keys(s.trust).length) trust.textContent = "no calls yet";
+  const list = (id, rows) => { const box = $(id); box.replaceChildren(); rows.forEach(([k, n]) => { const d = el("div"); d.appendChild(el("span", null, k)); d.appendChild(el("span", null, n)); box.appendChild(d); }); if (!rows.length) box.appendChild(el("div", "muted", "none yet")); };
+  list("taxonomy", s.taxonomy);
+  list("flows", s.blocked_flows);
+}
+
+$("verify").addEventListener("click", async () => {
+  const badge = $("integrity"); badge.textContent = "verifying…"; badge.className = "badge";
+  const r = await (await fetch("api/verify")).json();
+  badge.className = "badge " + (r.ok ? "ok" : "bad");
+  badge.textContent = r.ok ? `integrity OK · ${r.records} records signed` : "TAMPERED: " + (r.problems[0] || "unknown");
+  if (r.warnings && r.warnings.length) badge.title = r.warnings.join("\n");
+});
+
+const source = new EventSource("api/stream");
+source.onmessage = (event) => addRecord(JSON.parse(event.data));
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

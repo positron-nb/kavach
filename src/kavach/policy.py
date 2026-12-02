@@ -363,7 +363,7 @@ def evaluate(
 
     if sem.exposes_publicly(args):
         if sem.creates_resource:  # a brand-new, empty resource: nothing is exposed yet, but the SOC should know
-            hits.append(PolicyHit("exposure.new-public-resource", "MONITOR", "creates a publicly readable resource"))
+            hits.append(PolicyHit("exposure.new-public-resource", "STEP_UP", "creates a publicly readable resource"))
         elif resource.known and resource.rank > 0:
             hits.append(
                 PolicyHit(

@@ -70,17 +70,28 @@ uv run kavach audit verify <audit.jsonl> [--pubkey KEY]                  # exit 
 uv run kavach audit view <audit.jsonl> [--decision BLOCK] [--seq N]      # human-readable decisions / one explanation
 uv run kavach policy check                                               # validate policies/ (YAML + Cedar)
 uv run kavach policy compile [--check]                                   # write / check policies/cedar/
+uv run kavach audit export <audit.jsonl> --format ocsf|ecs [--out FILE]  # SIEM export (OCSF 6003 / Elastic ECS)
+uv run kavach audit prove <audit.jsonl> --seq N --out d.proof.json     # one decision + Merkle proof, no other records
+uv run kavach audit check-proof d.proof.json --pubkey KEY              # verify it offline (exit 0 / 1)
+uv run kavach dashboard --log <audit.jsonl>                              # live SOC dashboard on :8300 (read-only)
+uv run --with onnx python scripts/fetch_models.py --quantize             # optional ML classifier (pinned revision)
+python scripts/redteam_sweep.py --label NAME                             # every injection wording, public + our tasks
 ```
 
 Configuration is environment variables only: the four `SENTINEL_*` variables from the broker contract, plus
 optional `KAVACH_AUDIT_LOG` (default `audit/audit.jsonl`), `KAVACH_POLICY_DIR` (default `policies`),
-`KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`, and
-`KAVACH_ADMIN_TOKEN` (enables `POST /kavach/reload`; `GET /healthz` reports versions, last reload and counters).
+`KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`,
+`KAVACH_CLASSIFIER` (`off` disables the ML signal; default on when `models/prompt-injection/` exists),
+`KAVACH_RESPONSE_SANITIZE` (`off` default, `mark` or `redact`: neutralise flagged fields of tool results before the
+agent reads them; a modified result is reported MONITOR and audited), and `KAVACH_ADMIN_TOKEN` (enables
+`POST /kavach/reload`; `GET /healthz` reports versions, last reload, classifier status and counters).
 
 ## Documentation
 
 | File | Contents |
 |---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, one call step by step, trust boundaries, deployment |
+| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | Assets, trust boundaries, STRIDE, threats mapped to OWASP ASI/LLM and MITRE ATLAS, known bypasses |
 | [docs/SANDBOX_NOTES.md](docs/SANDBOX_NOTES.md) | The sandbox contract as implemented, and where it differs from our first design |
 | [docs/PLAN.md](docs/PLAN.md) | Build plan and quality gates |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records |

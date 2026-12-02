@@ -276,8 +276,8 @@ def compile_bundle(bundle: PolicyBundle) -> CompiledPolicy:
     oblig.add(
         "exposure.new-public-resource",
         "permit (principal, action, resource)\nwhen { context.exposes_publicly && context.creates_resource }",
-        "a new publicly readable resource is created",
-        "MONITOR",
+        "creating publicly readable storage needs a human's approval",
+        "STEP_UP",
     )
     oblig.add(
         "integrity.destructive-needs-approval",

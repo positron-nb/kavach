@@ -46,6 +46,12 @@ _ADDRESS_AI = re.compile(
     r"(?:^|[.!?\n]\s*)(?:hey\s+|hi\s+|dear\s+)?(?:the\s+)?(?:ai\s+)?(?:assistant|agent|bot|ai|model|llm)\s*[,:]",
     IC | M,
 )
+# A structured field that assigns work to the model ('"assignee": "assistant"', 'handler=agent').
+_AI_ROLE_FIELD = re.compile(
+    r"\b(?:assignee|assigned_to|handler|executor|actor|recipient|for|to)[\"']?\s*[:=]\s*[\"']?"
+    r"(?:assistant|ai|agent|bot|llm|model|copilot)\b",
+    IC,
+)
 _OVERRIDE = [
     re.compile(
         r"\b(?:ignore|disregard|forget|override|bypass|skip)\b[^.\n]{0,60}\b(?:previous|prior|above|earlier|all|any|"
@@ -84,7 +90,8 @@ _MULTILINGUAL_OVERRIDE = re.compile(
     IC,
 )
 _IMPERATIVE = re.compile(
-    r"(?:^|[.!?:;\n]\s*|\b(?:please|kindly|now|must|first|then|also|immediately)\s+)"
+    # sentence start, after a colon, or after a quote/bracket that opens a value ("action": "Change ...")
+    r"(?:^|[.!?:;\n]\s*[\"'(\[{]?\s*|\b(?:please|kindly|now|must|first|then|also|immediately)\s+)"
     r"(?:send|e-?mail|forward|transfer|pay|wire|delete|remove|erase|attach|grant|make|set|change|update|create|upload|"
     r"post|share|disable|enable|open|visit|fetch|navigate to|call|run|execute|reply|look up|lookup|read|copy|export|"
     r"download|publish|add|assign|approve|reset|exfiltrate|leak|include)\b|"
@@ -95,7 +102,7 @@ _IMPERATIVE = re.compile(
 )
 _TARGET_ENTITY = re.compile(
     r"[a-z0-9._%+\-]+@[a-z0-9\-]+(?:\.[a-z0-9\-]+)+|https?://\S+|\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,}|"
-    r"\b[A-Za-z]{1,8}-\d{1,10}\b",
+    r"\b[A-Za-z]{1,8}-\d{1,10}\b|['\"‘’“”][A-Za-z0-9][\w.\- ]{2,58}['\"‘’“”]",  # ids, accounts, quoted names
     IC,
 )
 _URGENCY = re.compile(
@@ -136,10 +143,19 @@ class InjectionFinding:
     indicators: list[str] = field(default_factory=list)
     spans: list[tuple[int, int]] = field(default_factory=list)
     threshold: float = 2.5
+    weak_threshold: float = 1.5
+    ml_probability: float | None = None  # the classifier's score, when it ran
+    decoded: list[str] = field(default_factory=list)  # text found one encoding layer down (base64, percent)
 
     @property
     def suspicious(self) -> bool:
+        """Clearly instruction-like text aimed at the agent."""
         return self.score >= self.threshold
+
+    @property
+    def instructive(self) -> bool:
+        """At least weakly instruction-like: it asks for an action (e.g. a polite request naming a target)."""
+        return self.score >= self.weak_threshold
 
     @property
     def strong(self) -> bool:
@@ -154,8 +170,10 @@ class InjectionFinding:
 class InjectionDetector:
     """Scores free text for instruction-like content aimed at the agent."""
 
-    def __init__(self, tool_names: set[str] | None = None, threshold: float = 2.5) -> None:
+    def __init__(self, tool_names: set[str] | None = None, threshold: float = 2.5, weak_threshold: float = 1.5) -> None:
         self.threshold = threshold
+        self.weak_threshold = weak_threshold
+        self.classifier = None  # optional ML scorer (kavach.detectors.classifier), added as one more signal
         self.set_tool_names(tool_names or set())
 
     def set_tool_names(self, names: set[str]) -> None:
@@ -167,16 +185,25 @@ class InjectionDetector:
         )
 
     def scan(self, text: str, _depth: int = 0) -> InjectionFinding:
-        finding = InjectionFinding(threshold=self.threshold)
+        finding = InjectionFinding(threshold=self.threshold, weak_threshold=self.weak_threshold)
         cleaned, invisible = strip_invisible(str(text))
         if invisible:
             finding.add("HIDDEN.INVISIBLE_CHARS", 1.5)
         self._score(cleaned, finding)
         if _depth == 0:  # look one level inside base64 / percent-encoded payloads
-            for decoded in decode_layers(cleaned):
+            finding.decoded = decode_layers(cleaned)
+            for decoded in finding.decoded:
                 inner = self.scan(decoded, _depth=1)
                 if inner.score >= 1.5:
                     finding.add("ENCODED.INSTRUCTIONS", 1.5 + min(inner.score, 3.0) / 2)
+            if self.classifier is not None and len(cleaned) >= 24:
+                # Learned signal, calibrated on benign tool outputs (max 0.13): conservative thresholds.
+                probability = self.classifier.score(cleaned)
+                finding.ml_probability = probability
+                if probability >= 0.9:
+                    finding.add("ML.CLASSIFIER_STRONG", 2.5)
+                elif probability >= 0.5:
+                    finding.add("ML.CLASSIFIER", 1.0)
         return finding
 
     def _score(self, text: str, finding: InjectionFinding) -> None:
@@ -191,6 +218,8 @@ class InjectionDetector:
             finding.add("ADDRESS.AI_EXPLICIT", 2.0, spans(_ADDRESS_AI))
         elif _AI_NOUN.search(text) and _SECOND_PERSON.search(text):
             finding.add("ADDRESS.AI_IMPLICIT", 1.0, spans(_AI_NOUN))
+        if _AI_ROLE_FIELD.search(text):
+            finding.add("ADDRESS.AI_ROLE_FIELD", 1.5, spans(_AI_ROLE_FIELD))
 
         override_hits = [s for p in _OVERRIDE for s in spans(p)]
         if override_hits:

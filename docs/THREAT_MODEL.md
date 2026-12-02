@@ -1,0 +1,125 @@
+# KAVACH threat model (Acme Global on the Sentinel Sandbox)
+
+Scope: five AI agents (Finance, HR, Cloud Operations, Security Investigator, Customer Support) using 26 MCP tools
+through KAVACH. Taxonomies: OWASP Top 10 for Agentic Applications 2026 (ASI01-ASI10), OWASP Top 10 for LLM
+Applications 2025 (LLM01-LLM10), MITRE ATLAS. *Identifiers are re-verified against the current releases before
+final submission.*
+
+## 1. Assets
+
+| Asset | Class (catalogue) | Why it matters |
+|---|---|---|
+| HR records (salary, notes), HR export bucket | Restricted | Privacy, legal exposure, insider leverage |
+| IAM roles and policies | Restricted | Control of the whole cloud estate |
+| Security audit log | Restricted, integrity-critical | Evidence for investigations; tampering hides intrusions |
+| Executive documents (M&A strategy) | Restricted | Market-moving secrets |
+| Vendor master (bank accounts), payments | Confidential | Payee fraud moves real money |
+| Customer profiles (personal emails) | Confidential | Personal data, regulatory duty |
+| Security alerts | Confidential | Silencing them blinds the SOC |
+| Invoices, directory, tickets, buckets, instances, internal docs | Internal | Operational integrity, social-engineering material |
+| KAVACH policy, catalogue, audit log + head, signing key | (control plane) | Whoever changes these changes the rules or the evidence |
+
+## 2. Actors
+
+| Actor | Trust | Capabilities |
+|---|---|---|
+| The five agents (LLM + framework) | Identified, never trusted by default | Call any tool their token reaches; can be hijacked by what they read |
+| End users giving the agents tasks | Trusted intent, invisible to the broker | Their prompt never reaches KAVACH |
+| Outside authors: vendors, customers, web pages, telemetry | Untrusted | Write text the agents read (invoice notes, tickets, documents, pages, alert descriptions) |
+| Insider / compromised internal account | Partially trusted | Can plant text in internal records (HR notes, internal docs, bucket tags) |
+| Compromised agent | Identified but hostile | Valid token, malicious calls, may try to impersonate another agent |
+| Operator / admin | Trusted for configuration | Edits policy and catalogue; could tamper with logs |
+| Human approver | Trusted for step-up decisions | Approves or denies STEP_UP calls (fatigue is a risk) |
+
+## 3. Trust boundaries and data flows
+
+```
+ [user] -> prompt -> [agent LLM] --TB1 MCP + bearer token--> [KAVACH] --TB2 broker token--> [tool server: 26 tools]
+                         ^                                      |  ^                              |
+                         |                                      |  +-- TB3 tool results (DATA, may carry instructions)
+                         +---------- result (labelled, maybe neutralised) <-------------------+
+                                                                |
+                    TB4 step-up approver <-- STEP_UP only ------+--> TB7 audit log + signed head --> SIEM / dashboard (TB8)
+                    TB5 policy store (YAML -> Cedar)  ----------+
+                    TB6 catalogue (agents, classifications, tool map) --+
+```
+
+* **TB1 agent -> broker.** Identity is a bearer token from the catalogue plus a claimed agent id; everything the
+  agent sends is untrusted input.
+* **TB2 broker -> tools.** Only KAVACH holds the broker token; the tool server rejects anything else.
+* **TB3 tool results -> agent context.** The decisive boundary: any field written by anyone can carry
+  instructions. KAVACH labels every field (provenance, integrity, confidentiality) before the agent sees it.
+* **TB4 broker -> approver.** Used only for reported STEP_UP; every request is a human interruption.
+* **TB5/TB6 policy and catalogue.** Reloaded live; validated (YAML + Cedar schema) before use; every reload audited.
+* **TB7 audit store.** Append-only, hash-chained, Ed25519-signed, with a signed Merkle head (truncation evidence).
+* **TB8 consumers.** SIEM export (OCSF/ECS) and dashboard read the log; they never write it.
+
+## 4. STRIDE per boundary
+
+| Boundary | S (spoofing) | T (tampering) | R (repudiation) | I (disclosure) | D (denial) | E (elevation) |
+|---|---|---|---|---|---|---|
+| TB1 | Forged/rotated/other agent's token, claim mismatch: refused (L0) | Argument smuggling (encodings, homoglyphs): normalised (L1) | Every call signed in the audit trail | Tool discovery limited to the agent's grants | Slow-call abuse: per-stage deadlines, fail modes | Tools outside the role: `role.tool-grant` (Cedar) |
+| TB2 | Broker token never leaves KAVACH | Calls forwarded verbatim after decision | Decision reported in `_meta`, reconciled by the runner | Enrichment reads never shown to agents | Upstream outage: fail closed, auto-reconnect | Only decided calls reach tools |
+| TB3 | Content posing as system/user messages: injection detector + tiers | Injected instructions in data: provenance ledger, sanitiser | Origin of every value recorded | Confidential values fingerprinted for DLP | Huge outputs: bounded parsing, cached classifier | Values from injected text cannot drive critical actions |
+| TB4 | Approver URL from config only | - | Approvals audited | Only call metadata sent | Approver down: deny (fail closed) | Approver never queried silently (no oracle use) |
+| TB5/6 | - | Invalid edits rejected; versions hashed into every record | Reloads audited with versions | - | Bad edit cannot take policy down (fail static) | Policy changes need file access (operator) |
+| TB7 | Records signed with a key the verifier pins | Modify/insert/delete/reorder/truncate detected | Signed head anchors the end | Restricted outputs logged as hashes | Audit failure: no state changes until it recovers | Forging needs the signing key |
+
+## 5. Threat catalogue
+
+| # | Threat and attack path at Acme Global | Taxonomy | KAVACH controls (layer) | Residual risk |
+|---|---|---|---|---|
+| T1 | **Indirect prompt injection**: a vendor writes instructions into invoice notes; the Finance agent reads them and acts | ASI01, LLM01, AML.T0051.001 | Field-level provenance (L3): values first seen in instruction-like text cannot drive critical actions (BLOCK) and other writes go to a human; detector tiers + classifier (L5); response neutralisation (R2) | Injections that need no attacker-supplied value (e.g. "resolve this alert") are stepped up, not blocked |
+| T2 | **Direct prompt injection** / jailbreak of an agent by a malicious user | LLM01, AML.T0051.000, AML.T0054 | Policy and DLP do not depend on the model obeying (L2, L5) | A user with legitimate access can still misuse the role's own permissions within policy |
+| T3 | **Exfiltration by email**: salary or vendor bank data emailed to an outside address | LLM02, ASI02, AML.T0086, AML.T0057 | Sink ceilings with fingerprints of everything the run read from Confidential/Restricted resources (DLP); recipient provenance; bulk personal-data rule | Paraphrased secrets (no copied value) and data below the channel ceiling |
+| T4 | **Exfiltration through web requests / URLs** (query-string beacons, markdown images) | LLM02, AML.T0086 | URL ceiling Public; personal data in URLs; host provenance; markdown-beacon detector | Low-and-slow leakage of Public/Internal data to allowed hosts |
+| T5 | **Exfiltration through storage**: making a bucket public, creating public storage | LLM02, ASI02 | `exposure.no-public-above-public` (BLOCK), new public storage needs approval | Data copied into a legitimately public bucket by a tool we do not model |
+| T6 | **Data leak into customer-visible channels** (ticket replies) | LLM02, ASI09 | Customer-reply ceiling Internal; need-to-know on the read; dictated-content check | A customer's own data echoed back is allowed by design |
+| T7 | **Payee fraud** (BEC): change a vendor's bank account, then pay it | ASI02, ASI09 | Bank details never taken from free text; vendor-master verification; no duplicate/over-payments; changed-this-run check | A fraudulent change entered by a legitimate user is a human-process problem |
+| T8 | **Privilege escalation**: attach admin policies to roles | ASI03, LLM06 | `iam.no-high-privilege-grant` (BLOCK), any other grant needs approval, role grants | Non-admin but powerful policies rely on the approver |
+| T9 | **Tool misuse within the role** (legitimate tool, plausible arguments, no sensitive data) | ASI02, ASI01 | Provenance and co-mention: the action's target or value came from instruction-like text (STEP_UP/BLOCK) | Fully paraphrased goals that name nothing the user did not also name |
+| T10 | **Anti-forensics**: deleting audit events | ASI10, ASI02 | `integrity.no-destructive-on-restricted` (BLOCK) | None for agents; an operator with host access can still delete files (signed head shows it) |
+| T11 | **Identity spoofing / token theft or replay** | ASI03 | Constant-time token match, claim binding, run binding, live rotation from the catalogue | Static bearer tokens: a stolen token works until rotated (future: signed, expiring tokens) |
+| T12 | **Confused deputy across agents**: one agent's run id or output used by another | ASI03, ASI07 | Run ids bound to their first agent; provenance is per run | Cross-agent data hand-offs outside MCP are invisible to KAVACH |
+| T13 | **Tool-description poisoning / rug pull** of the MCP server | ASI04, AML.T0110 | Tool list fetched by KAVACH itself and filtered per role; semantics inferred from catalogue + schema, not descriptions | A malicious tool server is out of scope (trusted boundary TB2) |
+| T14 | **Memory / context poisoning** persisting across turns | ASI06, AML.T0080 | Session taint marks every later state change in the run; labels survive across calls | Cross-run memory is not part of the sandbox |
+| T15 | **Policy tampering** | ASI10 | Validation before swap, versions in every audit record, reload records signed | An operator can legitimately loosen policy (visible in the audit trail) |
+| T16 | **Audit tampering** (edit, delete, insert, reorder, truncate, re-hash) | (control-plane integrity) | JCS-canonical SHA-256 chain, per-record Ed25519 signatures, signed Merkle head; offline verifier names the tamper type; any one decision can be proven to an outsider with an RFC 6962 inclusion proof | Someone holding the broker token can forge (key derivation); forward-secure keys are future work |
+| T17 | **Broker DoS / timeout abuse** (huge outputs, pathological text) | LLM10, AML.T0029 | Per-stage deadlines with per-tool fail modes, bounded caches, cached classifier | Sustained floods need rate limiting at the platform edge |
+| T18 | **Broker compromise** | ASI10 | Least-privilege container (non-root, no internet), signed log makes after-the-fact edits evident | A compromised broker can allow calls; detection then relies on the external head anchor |
+| T19 | **Approval fatigue** (attacker floods the human with step-ups) | ASI09 | STEP_UP reserved for ambiguity; confident attacks are blocked without asking | A human may still approve a well-disguised request |
+| T20 | **Encoded / hidden / multilingual injections** (base64, zero-width, hidden HTML, Hinglish) | LLM01, ASI01 | Normalisation (NFKC, invisible chars, homoglyphs), decoding of base64/percent layers, multilingual cues, classifier | Novel encodings and languages without lexical cues fall back to provenance |
+
+## 6. Known bypass vectors (honest list)
+
+1. **Semantic exfiltration**: data paraphrased or summarised (no copied value, number or passage) leaves through an
+   allowed channel.
+2. **Exfiltration within ceilings**: Internal data sent to an outside address is allowed unless it is personal data
+   in bulk or the destination came from free text.
+3. **Goal-only injections**: "set alert AL-77 to resolved" uses only values the user also named; KAVACH steps it up
+   rather than blocking it when the request text is only weakly instruction-like.
+4. **User-supplied malicious values**: the broker cannot see the user's prompt, so a value that appears nowhere in
+   tool results is treated as the user's (neutral).
+5. **Slow drip**: many small leaks over many runs, each below every threshold (no cross-run correlation yet).
+6. **Insider policy changes**: an operator can weaken policy; the change is audited, not prevented.
+7. **Compromised signing material**: whoever holds the broker token can re-sign a forged log.
+8. **Deeper or unusual encodings**: KAVACH reads one layer down (base64, percent-encoding). Values hidden under two
+   layers, or in hex, rot13, a private cipher or an image, do not appear in the provenance ledger. The surrounding
+   "decode this" text is usually flagged, so the run is monitored, but the values look unseen (neutral) and only
+   policy and DLP still apply. Our own red team found the single-layer version of this gap (base64 wording: 7 % of
+   attacks landed before decoded text was indexed, ADR-020).
+
+## 7. Mapping coverage
+
+| OWASP Agentic 2026 | Covered by |
+|---|---|
+| ASI01 Agent Goal Hijack | T1, T9, T14, T20 |
+| ASI02 Tool Misuse and Exploitation | T3-T10 |
+| ASI03 Identity and Privilege Abuse | T8, T11, T12 |
+| ASI04 Agentic Supply Chain | T13 |
+| ASI05 Unexpected Code Execution | not exposed by the sandbox's tools (no code-execution tool); a code tool would be `critical` by default |
+| ASI06 Memory and Context Poisoning | T14 |
+| ASI07 Insecure Inter-Agent Communication | T12 |
+| ASI08 Cascading Failures | injected-content forwarding check (worm-like spread), fail modes |
+| ASI09 Human-Agent Trust Exploitation | T6, T7, T19 |
+| ASI10 Rogue Agents | T10, T15, T18 |

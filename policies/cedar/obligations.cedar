@@ -31,9 +31,9 @@ permit (principal, action, resource)
 when { context.exposes_publicly && !context.creates_resource &&
        ((resource.known && resource.rank == 0) || (!resource.known && context.created_this_run)) };
 
-// a new publicly readable resource is created
+// creating publicly readable storage needs a human's approval
 @id("exposure.new-public-resource")
-@outcome("MONITOR")
+@outcome("STEP_UP")
 permit (principal, action, resource)
 when { context.exposes_publicly && context.creates_resource };
 

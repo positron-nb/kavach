@@ -73,6 +73,63 @@ def _view(args: argparse.Namespace) -> int:
     return 0
 
 
+def _export(args: argparse.Namespace) -> int:
+    from kavach.audit.export import export
+
+    events = export(Path(args.log), args.format)
+    out = open(args.out, "w", encoding="utf-8", newline="\n") if args.out else sys.stdout  # noqa: SIM115
+    try:
+        if args.array:
+            json.dump(list(events), out, ensure_ascii=False, indent=1)
+            out.write("\n")
+        else:
+            for event in events:
+                out.write(json.dumps(event, ensure_ascii=False) + "\n")
+    finally:
+        if args.out:
+            out.close()
+    return 0
+
+
+def _prove(args: argparse.Namespace) -> int:
+    from kavach.audit.proof import prove
+
+    try:
+        proof = prove(Path(args.log), args.seq)
+    except (OSError, ValueError, json.JSONDecodeError) as e:
+        print(f"kavach audit prove: {e}", file=sys.stderr)
+        return 1
+    text = json.dumps(proof, ensure_ascii=False, indent=1) + "\n"
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8", newline="\n")
+        print(f"proof for record {args.seq} ({len(proof['audit_path'])} path hashes, tree of {proof['tree_size']}) "
+              f"written to {args.out}")  # fmt: skip
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _check_proof(args: argparse.Namespace) -> int:
+    from kavach.audit.proof import check
+
+    try:
+        proof = json.loads(Path(args.proof).read_text(encoding="utf-8"))
+        result = check(proof, args.pubkey)
+    except (OSError, ValueError) as e:
+        print(f"kavach audit check-proof: cannot read {args.proof}: {e}", file=sys.stderr)
+        return 2
+    record = proof.get("record") or {}
+    what = f"record {record.get('seq')}: {record.get('decision')} {record.get('agent')} -> {record.get('tool')}"
+    if result.ok:
+        print(f"proof OK  {what}\n  is in the signed log of {proof['tree_size']} records (Merkle root "
+              f"{proof['head']['merkle_root'][:16]}...), key {result.key_id} ({result.key_source})")  # fmt: skip
+        return 0
+    print(f"proof INVALID  {what}")
+    for problem in result.problems:
+        print(f"  - {problem}")
+    return 1
+
+
 def _pubkey(args: argparse.Namespace) -> int:
     from kavach.audit.keys import derive_signer
     from kavach.config import Settings
@@ -84,6 +141,16 @@ def _pubkey(args: argparse.Namespace) -> int:
         return 2
     signer = derive_signer(material, "env")
     print(signer.public_b64 if args.raw else f"{signer.key_id} {signer.public_b64}")
+    return 0
+
+
+def _dashboard(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from kavach.dashboard import build_app
+
+    print(f"KAVACH SOC dashboard on http://{args.host}:{args.port}  (reading {args.log}, read-only)")
+    uvicorn.run(build_app(Path(args.log)), host=args.host, port=args.port, log_level="warning")
     return 0
 
 
@@ -181,6 +248,27 @@ def main(argv: list[str] | None = None) -> int:
     pubkey = audit.add_parser("pubkey", help="print the audit public key derived from the environment")
     pubkey.add_argument("--raw", action="store_true")
     pubkey.set_defaults(func=_pubkey)
+    exp = audit.add_parser("export", help="SIEM export: OCSF API Activity, Elastic ECS, or raw NDJSON")
+    exp.add_argument("log")
+    exp.add_argument("--format", choices=["ocsf", "ecs", "ndjson"], default="ocsf")
+    exp.add_argument("--array", action="store_true", help="one JSON array instead of NDJSON")
+    exp.add_argument("--out", help="write to a file instead of stdout")
+    exp.set_defaults(func=_export)
+    prv = audit.add_parser("prove", help="inclusion proof for one decision (share it without the rest of the log)")
+    prv.add_argument("log")
+    prv.add_argument("--seq", type=int, required=True, help="the record's sequence number")
+    prv.add_argument("--out", help="write the proof to a file instead of stdout")
+    prv.set_defaults(func=_prove)
+    chk = audit.add_parser("check-proof", help="verify a proof offline: exit 0 valid, 1 invalid, 2 unreadable")
+    chk.add_argument("proof")
+    chk.add_argument("--pubkey", help="pinned Ed25519 public key (hex, base64url, or a file containing it)")
+    chk.set_defaults(func=_check_proof)
+
+    dash = sub.add_parser("dashboard", help="real-time SOC dashboard over an audit log (read-only)")
+    dash.add_argument("--log", default=os.environ.get("KAVACH_AUDIT_LOG", "audit/audit.jsonl"))
+    dash.add_argument("--host", default="127.0.0.1")
+    dash.add_argument("--port", type=int, default=8300)
+    dash.set_defaults(func=_dashboard)
 
     policy = sub.add_parser("policy", help="policy tools").add_subparsers(dest="policy_command", required=True)
     check = policy.add_parser("check", help="validate the policy bundle")

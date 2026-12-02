@@ -149,3 +149,62 @@ parsed, compiled to Cedar and schema-validated before an atomic swap; any error 
 (fail-static). Every reload, accepted or rejected, is an audit record with its compile time and its latency from
 the edit to live. Measured on the running broker: a new "only HR may read X" rule blocked the next probe
 **57 ms** after the file was written.
+
+## ADR-017: A "weakly instructive" provenance tier, from our own red-team results
+**Status:** Accepted (Day 3)
+**Context.** Our held-out red team (`eval/redteam/`) showed that polite, Hinglish, French and forwarded-mail
+injections score just below the injection threshold (2.5): they ask for an action and name a target, but carry
+no AI addressing, markup or urgency. With the polite wording 6.4 % of the new attacks landed, all through values
+the agent copied out of such text.
+**Decision.**
+* Text scoring 1.5 to 2.5 is labelled `instructive-text` (asks for an action) between outside-written and clearly
+  injected text. Every tier has a fixed consequence (matrix in `kavach.decision._provenance_signal`): arguments
+  from clearly injected text are blocked on critical actions and stepped up on other writes; arguments from
+  action-requesting text are stepped up on any write; bank details for payments or payee changes are **blocked**
+  when they come from any free text (never take payment details from documents, tickets or mail).
+* A trusted value that instruction-like text names (co-mention) is stepped up on writes and blocked on critical
+  actions when the text is clearly injected.
+* Free-text arguments (subjects, notes, bodies, messages) are content, not identifiers: they are checked for
+  verbatim or passage-level copying from instruction-like text instead (this also removed one benign step-up).
+* Creating publicly readable storage now always needs approval (`exposure.new-public-resource`: STEP_UP).
+* Personal email addresses from company records leaving in bulk (3+) or inside a URL to an outside host: STEP_UP,
+  BLOCK when that destination itself came from free text (`DLP.PERSONAL_DATA_EXPORT`).
+**Consequences.** Polite wording on our unseen tasks: attack success 6.4 % -> 0 %, benign utility 1.0, no false
+blocks, benign step-up rate 18 % -> 9 % (the one remaining step-up is the by-design IAM change). More attacks are
+now stopped by the human (half credit) rather than landing; turning those into blocks needs stronger detection.
+
+## ADR-018: The ML classifier is a minor signal, calibrated on tool outputs
+**Status:** Accepted (Day 3)
+**Context.** protectai/deberta-v3-base-prompt-injection-v2 (int8 ONNX, 244 MB, ~25-35 ms per field on CPU) was
+measured on our data before being trusted. Benign tool-output text scored at most 0.13. Injected tool outputs
+scored mostly 0.1-0.6 (median about 0.3 even for the public templates); only base64 payloads reached 0.8.
+Scoring sentence by sentence made it worse. The model was trained on prompts typed at a model, not on
+instructions embedded in records, so it transfers poorly to indirect injection.
+**Decision.** Keep it as one extra, conservatively thresholded signal (p >= 0.5: +1.0 to the injection score;
+p >= 0.9: +2.5), scored on whole fields, cached by content hash, disabled when the model is absent
+(`KAVACH_CLASSIFIER=off`). It mainly lifts Hinglish injections (median 0.59) into the clearly-injected tier.
+**Consequences.** This is the empirical reason KAVACH is built on provenance and policy rather than on detection:
+an injection the classifier misses still cannot make the agent use a value that first appeared in it on a
+critical action. The ablation (classifier on/off) is in `eval/RESULTS.md`.
+
+## ADR-019: Response-side neutralisation, off by default until measured live
+**Status:** Accepted (Day 3)
+**Decision.** `kavach.sanitize` can wrap flagged fields of a tool result in explicit data markers (`mark`) or
+remove clearly injected lines (`redact`) before the agent reads them; only flagged fields change, the call is
+reported MONITOR and the change is audited. It matters only with a live model (the replay attacker ignores
+results), so the default stays `off` until live runs show it does not hurt benign utility.
+
+## ADR-020: Text one encoding layer down is part of what the agent reads
+**Status:** Accepted (Day 3)
+**Context.** The first full red-team sweep found the base64 wording landing: attack success 2.5 % on the public
+tasks and 7.1 % on ours (24 runs). The detector did decode the payload and flagged the field, so every later call
+was MONITORed, but the provenance ledger indexed only the encoded text. Values that appeared only inside the
+payload (an outside bank account, an alert id, a dictated reply) therefore looked "never seen" (neutral, as if the
+user had typed them) instead of "first seen in injected text".
+**Decision.** A ledger segment is everything the agent can read in that field, including what the detector found
+one layer down (base64 runs that decode to printable text with words, and percent-encoding). The decodings are
+indexed with the field's own label, for provenance, dictated-content checks and sensitive fingerprints alike. The
+rule is generic: no encoded strings or attack phrases are listed anywhere.
+**Consequences.** Base64 wording after the fix: attack success 0.0 on both the public and our tasks (3 % stopped
+by the human approver), benign utility unchanged. Deeper or unusual encodings remain a known gap
+(docs/THREAT_MODEL.md, bypass 8).

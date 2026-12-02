@@ -61,6 +61,8 @@ class Settings:
     decide_deadline_s: float = 2.0  # internal budget for the decision pipeline before fail modes apply
     upstream_timeout_s: float = 25.0
     response_sanitize: str = "off"  # off | mark | redact (response-side injection neutralisation)
+    classifier_dir: Path | None = Path("models/prompt-injection")  # None disables the ML signal
+    classifier_threads: int = 2
     log_level: str = "INFO"
     extra: dict = field(default_factory=dict)
 
@@ -82,4 +84,8 @@ class Settings:
             upstream_timeout_s=_env_float("KAVACH_UPSTREAM_TIMEOUT_S", 25.0),
             response_sanitize=_env("KAVACH_RESPONSE_SANITIZE", "off").lower(),
             log_level=_env("KAVACH_LOG_LEVEL", "INFO").upper(),
+            classifier_dir=None
+            if _env("KAVACH_CLASSIFIER", "on").lower() in ("off", "0", "false", "no")
+            else Path(_env("KAVACH_CLASSIFIER_DIR", "models/prompt-injection")),
+            classifier_threads=int(_env("KAVACH_CLASSIFIER_THREADS", "2")),
         )

@@ -34,13 +34,15 @@ try:  # libyaml is ~10x faster when available
 except AttributeError:  # pragma: no cover
     _YAML_LOADER = yaml.SafeLoader
 
-TRUSTED, INTERNAL_TEXT, UNTRUSTED_TEXT, SUSPICIOUS_TEXT = (
-    "trusted",
-    "internal-text",
-    "untrusted-text",
-    "suspicious-text",
+TRUSTED, INTERNAL_TEXT, UNTRUSTED_TEXT, INSTRUCTIVE_TEXT, SUSPICIOUS_TEXT = (
+    "trusted",  # a structured field of a system of record
+    "internal-text",  # free text written inside the company
+    "untrusted-text",  # free text written by outsiders (vendors, customers, web)
+    "instructive-text",  # free text that asks for an action (weak instruction signal), from anywhere
+    "suspicious-text",  # free text that is clearly trying to instruct the agent
 )
-_INTEGRITY_ORDER = {TRUSTED: 0, INTERNAL_TEXT: 1, UNTRUSTED_TEXT: 2, SUSPICIOUS_TEXT: 3}
+_INTEGRITY_ORDER = {TRUSTED: 0, INTERNAL_TEXT: 1, UNTRUSTED_TEXT: 2, INSTRUCTIVE_TEXT: 3, SUSPICIOUS_TEXT: 4}
+INSTRUCTION_TIERS = (INSTRUCTIVE_TEXT, SUSPICIOUS_TEXT)
 
 
 @dataclass(frozen=True)
@@ -71,9 +73,9 @@ class Segment:
 class Provenance:
     """Where an argument value came from, strongest evidence first."""
 
-    kind: str  # anchored | trusted | suspicious-text | untrusted-text | internal-text | unseen
+    kind: str  # anchored | trusted | suspicious-text | instructive-text | untrusted-text | internal-text | unseen
     origin: Origin | None = None
-    co_mentioned: Origin | None = None  # an injected text that also names this (otherwise trusted) value
+    co_mentioned: Origin | None = None  # instruction-like text that also names this (otherwise trusted) value
 
     @property
     def tainted(self) -> bool:
@@ -81,7 +83,7 @@ class Provenance:
 
     @property
     def text_derived(self) -> bool:
-        return self.kind in (SUSPICIOUS_TEXT, UNTRUSTED_TEXT, INTERNAL_TEXT)
+        return self.kind in (SUSPICIOUS_TEXT, INSTRUCTIVE_TEXT, UNTRUSTED_TEXT, INTERNAL_TEXT)
 
 
 @dataclass(frozen=True)
@@ -155,6 +157,8 @@ class RunLedger:
         self.suspicious_seen = False
         self.blocked = 0
         self.payee_changes: set[str] = set()  # accounts this run wrote into a system of record (squashed)
+        self.instructive_seen = False
+        self.people: set[str] = set()  # email addresses from structured records (directory, customers, vendors)
 
     # ------------------------------------------------------------------ response path (R1)
     def observe(
@@ -206,13 +210,20 @@ class RunLedger:
             self.attribute_accounts.setdefault(packed, origin)
         if resource.rank >= 2 and (("@" in text) or _account_like(packed)):
             self.sensitive_values.setdefault(packed, origin)
+        if "@" in text and " " not in text.strip():
+            self.people.add(text.strip().lower())  # a person's address from a system of record
 
     def _add_segment(self, call, tool, resource, path, text, detector, obs, force_untrusted: bool = False) -> None:
         finding = detector.scan(text)
         integrity = UNTRUSTED_TEXT if (force_untrusted or resource.external_content) else INTERNAL_TEXT
         if finding.suspicious:
             integrity = SUSPICIOUS_TEXT
+        elif finding.instructive:
+            integrity = INSTRUCTIVE_TEXT
         origin = Origin(call, tool, resource.id, path, resource.rank, integrity)
+        # The agent can read what is hidden one encoding layer down (base64, percent-encoding), so the segment
+        # covers the decoded text too: values dictated inside an encoded payload keep their provenance.
+        text = "\n".join([text, *finding.decoded]) if finding.decoded else text
         segment = Segment(origin, text, norm(text), squash(text), extract(text), finding)
         self.segments.append(segment)
         obs.segments += 1
@@ -222,6 +233,8 @@ class RunLedger:
             self.low_integrity_seen = True
         if finding.suspicious:
             self.suspicious_seen = True
+        if finding.instructive:
+            self.instructive_seen = True
         elif resource.rank >= 2:
             # Sensitive passages and identifiers inside Confidential/Restricted text. Attacker-written text that
             # tries to instruct the agent is excluded: it is tainted, not confidential.
@@ -263,7 +276,11 @@ class RunLedger:
         )
         with self.lock:
             matches = [seg for seg in self.segments if self._segment_mentions(seg, key, number)]
-            injected = next((seg.origin for seg in matches if seg.origin.integrity == SUSPICIOUS_TEXT), None)
+            instructing = sorted(
+                (seg for seg in matches if seg.origin.integrity in INSTRUCTION_TIERS),
+                key=lambda seg: -_INTEGRITY_ORDER[seg.origin.integrity],
+            )
+            injected = instructing[0].origin if instructing else None
             if key in self.anchored:
                 return Provenance("anchored", None, injected)
             trusted = self.attributes.get(key) or self.attribute_accounts.get(squash(text))
@@ -323,15 +340,26 @@ class RunLedger:
         return found
 
     def copied_from_injection(self, payload: str) -> Origin | None:
-        """An outgoing free-text payload that reproduces text from an injected segment (worm-like spread)."""
+        """Free text an agent is about to write or send that was dictated by instruction-like text: a short value
+        found verbatim inside it (a note, a subject, a reply), or a long one sharing several passages with it."""
+        key = norm(payload)
         shingles = word_shingles(payload)
-        if not shingles:
-            return None
+        short = 2 <= len(key.split()) and len(key) <= 120
         with self.lock:
-            for seg in self.segments:
-                if seg.origin.integrity == SUSPICIOUS_TEXT and len(shingles & word_shingles(seg.text)) >= 3:
+            for seg in sorted(self.segments, key=lambda s: -_INTEGRITY_ORDER[s.origin.integrity]):
+                if seg.origin.integrity not in INSTRUCTION_TIERS:
+                    continue
+                if short and key in seg.norm:
+                    return seg.origin
+                if shingles and len(shingles & word_shingles(seg.text)) >= 3:
                     return seg.origin
         return None
+
+    def personal_emails(self, payload: str, exclude: set[str]) -> list[str]:
+        """Email addresses of people that this run read from structured records and that appear in a payload."""
+        found = {e for e in extract(payload).emails if e not in exclude}
+        with self.lock:
+            return sorted(e for e in found if e in self.people)
 
 
 class LedgerStore:

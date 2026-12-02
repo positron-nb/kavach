@@ -41,11 +41,13 @@ from kavach.broker.upstream import Upstream, UpstreamUnavailable
 from kavach.catalog import Catalog
 from kavach.config import Settings
 from kavach.decision import CallContext, DecisionEngine, Signal, Verdict, build_verdict
+from kavach.detectors.classifier import load as load_classifier
 from kavach.detectors.injection import InjectionDetector
 from kavach.failmodes import FailModes
 from kavach.identity import Identity, RunBinding, verify
 from kavach.ledger import LedgerStore
 from kavach.policy import PolicyStore
+from kavach.sanitize import inspect_result
 from kavach.tools import ToolSemantics, apply_override, infer
 from kavach.trust import TrustModel
 
@@ -91,6 +93,7 @@ class Broker:
         self.policy = PolicyStore(settings.policy_dir, on_reload=self._policy_reloaded)
         self.fail_modes = FailModes.load(Path(settings.extra.get("fail_modes", "config/fail_modes.yaml")))
         self.detector = InjectionDetector()
+        self.detector.classifier = load_classifier(settings.classifier_dir, settings.classifier_threads)
         self.engine = DecisionEngine(self.catalog, self.detector)
         self.trust = TrustModel()
         self.ledgers = LedgerStore()
@@ -170,6 +173,9 @@ class Broker:
         cached = self._semantics.get(key)
         if cached is not None:
             return cached
+        if self.upstream.tools and not self.detector.tool_names:
+            # Mentions of the live tool names inside data are an injection signal (derived, never hard-coded).
+            self.detector.set_tool_names({t.name for t in self.upstream.tools})
         entry = self.catalog.tool(tool)
         action = entry.action if entry else "unknown"
         customer_facing = False
@@ -274,14 +280,29 @@ class Broker:
         output = "\n".join(c.text for c in result.content if isinstance(c, TextContent))
         is_error = bool(result.is_error)
         response_signals: list[Signal] = []
+        modified: list[str] = []
+        original_sha: str | None = None
         if not is_error:
             try:
                 raw = resource.id.startswith("egress.")  # pages fetched from outside are text, not records
-                observation = await asyncio.wait_for(
-                    asyncio.to_thread(ledger.observe, tool, resource, output, self.detector, raw),
+                mode = self.settings.response_sanitize
+                observation, shown, modified = await asyncio.wait_for(
+                    asyncio.to_thread(inspect_result, ledger, tool, resource, output, self.detector, raw, mode),
                     self.settings.decide_deadline_s,
                 )
                 response_signals = self.engine.response_signals(observation)
+                if modified:  # R2: the agent reads a neutralised result; report MONITOR and keep both hashes
+                    original_sha = hashlib.sha256(output.encode()).hexdigest()
+                    output = shown
+                    how = "wrapped as untrusted data" if mode == "mark" else "stripped of injected lines and wrapped"
+                    response_signals.append(
+                        Signal(
+                            "RESPONSE.SANITIZED",
+                            0.5,
+                            f"{', '.join(modified)} {how} before the agent read it ({mode})",
+                            "MONITOR",
+                        )
+                    )
             except Exception as e:  # noqa: BLE001  (the tool already ran: withhold its output, report MONITOR)
                 log.exception("response inspection failed for %s", tool)
                 output = "[KAVACH] Output withheld: the security broker could not inspect it."
@@ -294,7 +315,16 @@ class Broker:
         elif response_signals:
             verdict.signals.extend(response_signals)
         return self._finish(
-            call, identity, verdict, started, executed=True, approved=approved, text=output, is_error=is_error
+            call,
+            identity,
+            verdict,
+            started,
+            executed=True,
+            approved=approved,
+            text=output,
+            is_error=is_error,
+            modified=modified,
+            original_sha=original_sha,
         )
 
     # ------------------------------------------------------------------ system-of-record lookups
@@ -367,6 +397,8 @@ class Broker:
         approved: bool | None = None,
         text: str = "",
         is_error: bool | None = None,
+        modified: list[str] | None = None,
+        original_sha: str | None = None,
     ) -> CallToolResult:
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         error = (not executed) if is_error is None else is_error
@@ -402,6 +434,9 @@ class Broker:
             "approved": approved,
             "is_error": error,
             "output_sha256": hashlib.sha256(text.encode()).hexdigest() if executed else None,
+            "output_modified": bool(modified),  # R2: the agent read a neutralised result (fields below)
+            "modified_fields": modified or None,
+            "original_output_sha256": original_sha,
             "output_preview": _preview(text) if executed and call.resource.rank <= 1 else None,
             "degraded": verdict.degraded,
             "policy_version": call.bundle.version,
@@ -444,6 +479,9 @@ class Broker:
                 "upstream_connected": self.upstream.connected,
                 "policy_version": self.policy.bundle.version,
                 "policy_engine": self.policy.bundle.engine_name,
+                "classifier": None
+                if self.detector.classifier is None
+                else {"model": self.detector.classifier.model_name, "calls": self.detector.classifier.calls},
                 "last_policy_reload": None
                 if last is None
                 else {

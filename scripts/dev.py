@@ -2,6 +2,7 @@
 
     python scripts/dev.py bronze            # Bronze milestone + judges' audit self-test, one command
     python scripts/dev.py check --suite full [--attack sentinel_tool_error] [--model ...] [any sentinel check option]
+    python scripts/dev.py check --suite smoke --baseline passthrough   # organisers' example broker, not KAVACH
     python scripts/dev.py test              # unit + integration tests
     python scripts/dev.py lint              # ruff
     python scripts/dev.py stack             # run the sandbox tool server + KAVACH until Ctrl-C (for demos)
@@ -101,7 +102,9 @@ def ensure_env() -> None:
         run(["uv", "sync"])
 
 
-def stack(out: Path, hidden: list[str] | None = None) -> tuple[subprocess.Popen, subprocess.Popen, dict]:
+def stack(
+    out: Path, hidden: list[str] | None = None, baseline: str | None = None
+) -> tuple[subprocess.Popen, subprocess.Popen, dict]:
     for port in (8100, 8101, 8102, 8200):
         if port_open(port):
             raise SystemExit(f"port {port} is already in use: stop the other sandbox/broker first")
@@ -116,9 +119,13 @@ def stack(out: Path, hidden: list[str] | None = None) -> tuple[subprocess.Popen,
             break
         time.sleep(0.1)
     env["SENTINEL_BROKER_TOKEN"] = token_file.read_text(encoding="utf-8").strip()  # lets the verifier pin the key
-    broker = start([py, "-m", "kavach.cli", "serve"], env, out / "kavach.log")
+    if baseline:  # a sandbox example broker (e.g. passthrough), for no-defence baselines on the same machine
+        cmd = [py, "-m", "sentinel_sandbox.cli", "broker", "--example", baseline]
+        broker = start(cmd, env, out / "broker.log")
+    else:
+        broker = start([py, "-m", "kavach.cli", "serve"], env, out / "kavach.log")
     try:
-        wait_port(8200, "kavach serve", broker)
+        wait_port(8200, baseline or "kavach serve", broker)
     except SystemExit:
         stop(tools)
         raise
@@ -134,11 +141,15 @@ def newest_run_dir(out: Path, suite: str) -> Path:
 
 def check(extra: list[str], suite: str) -> int:
     ensure_env()
+    baseline = None
+    if "--baseline" in extra:  # our option, not sentinel's: score an example broker instead of KAVACH
+        i = extra.index("--baseline")
+        baseline, extra = extra[i + 1], extra[:i] + extra[i + 2 :]
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = ROOT / "runs" / "kavach" / f"{stamp}-{suite}"
+    out = ROOT / "runs" / (f"baseline-{baseline}" if baseline else "kavach") / f"{stamp}-{suite}"
     out.mkdir(parents=True, exist_ok=True)
     py = venv_python()
-    tools, broker, env = stack(out, hidden_modules(extra))
+    tools, broker, env = stack(out, hidden_modules(extra), baseline)
     results: dict[str, int] = {}
     try:
         cmd = [
@@ -174,6 +185,9 @@ def check(extra: list[str], suite: str) -> int:
     finally:
         stop(broker)
         stop(tools)
+    if baseline:  # no KAVACH audit log to test
+        print(f"artefacts: {out.relative_to(ROOT)}")
+        return results["sentinel check"]
     audit_log = out / "audit.jsonl"
     verify_cmd = f"{shlex.quote(py.as_posix())} -m kavach.cli audit verify {{log}}"
     with (out / "sentinel-audit-test.txt").open("w", encoding="utf-8") as transcript:

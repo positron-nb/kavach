@@ -1,0 +1,17 @@
+.git
+.github
+.venv
+.sentinel
+.cleanclone
+.ruff_cache
+.pytest_cache
+**/__pycache__
+runs
+audit
+models
+sentinel-sandbox
+sentinel-sandbox-v1.1.zip
+eval
+tests
+docs
+*.log

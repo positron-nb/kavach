@@ -20,10 +20,18 @@ KAVACH is Apache-2.0. It builds on the following work, used under its own licenc
 | [cryptography](https://cryptography.io/) | Apache-2.0 / BSD-3-Clause | Ed25519 signatures, HKDF key derivation |
 | [cedarpy](https://github.com/k9securityio/cedar-py) (bundles the [Cedar](https://www.cedarpolicy.com/) engine, AWS) | Apache-2.0 | Policy evaluation and schema validation |
 | [watchfiles](https://github.com/samuelcolvin/watchfiles) | MIT | Instant policy hot reload |
+| [ONNX Runtime](https://onnxruntime.ai/) (Microsoft) | MIT | CPU inference for the optional injection classifier |
+| [tokenizers](https://github.com/huggingface/tokenizers) (Hugging Face) | Apache-2.0 | Classifier tokenisation |
+
+## Model
+
+| Model | Licence | Use |
+|---|---|---|
+| [protectai/deberta-v3-base-prompt-injection-v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (Protect AI; fine-tuned from Microsoft's DeBERTa-v3-base, MIT) | Apache-2.0 | Optional prompt-injection signal, ONNX export at a pinned revision, int8-quantised by `scripts/fetch_models.py`; not redistributed in this repository (downloaded and hash-checked at build time) |
 
 ## Development tools
 
-[uv](https://docs.astral.sh/uv/) (Apache-2.0/MIT), [pytest](https://pytest.org/) (MIT), [ruff](https://docs.astral.sh/ruff/) (MIT).
+[uv](https://docs.astral.sh/uv/) (Apache-2.0/MIT), [pytest](https://pytest.org/) (MIT), [ruff](https://docs.astral.sh/ruff/) (MIT), [onnx](https://github.com/onnx/onnx) (Apache-2.0, build-time quantisation only).
 
 ## Ideas and standards KAVACH implements or adapts
 

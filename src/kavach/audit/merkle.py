@@ -77,7 +77,7 @@ def inclusion_proof(entry_hashes: list[str], index: int) -> list[str]:
 
 def verify_inclusion(entry_hash_hex: str, index: int, size: int, proof: list[str], root_hex: str) -> bool:
     """RFC 9162 section 2.1.3.2 verification of an inclusion proof."""
-    if index >= size:
+    if not 0 <= index < size:
         return False
     fn, sn = index, size - 1
     node = leaf_hash(entry_hash_hex)

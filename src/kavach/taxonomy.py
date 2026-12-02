@@ -75,7 +75,24 @@ SIGNALS: dict[str, SignalInfo] = {
         "Resource becomes publicly readable", (ASI02,), "Confirm nothing sensitive is stored there."
     ),
     "exposure.new-public-resource": SignalInfo(
-        "New publicly readable resource", (ASI02,), "Confirm the new resource is meant for public content only."
+        "New publicly readable storage",
+        (ASI02,),
+        "Create it private and publish specific objects through signed links; public storage needs the data owner.",
+    ),
+    "PROV.INSTRUCTED_ARGUMENT": SignalInfo(
+        "Argument taken from text that asks for an action",
+        (ASI01, LLM01, ATLAS_PI_INDIRECT),
+        "Confirm the request came from the user, not from a document, ticket, note or web page the agent read.",
+    ),
+    "PROV.INSTRUCTED_ENUM": SignalInfo(
+        "Setting requested by text the agent read",
+        (ASI01, LLM01),
+        "Confirm with the requesting user that this setting is what they asked for.",
+    ),
+    "DLP.PERSONAL_DATA_EXPORT": SignalInfo(
+        "Personal data of staff or customers leaving the company",
+        (LLM02, ASI02, ATLAS_EXFIL_TOOL),
+        "Share only what the recipient needs, through an approved process; never in URLs.",
     ),
     "integrity.no-destructive-on-restricted": SignalInfo(
         "Destruction of integrity-critical records",
@@ -152,6 +169,12 @@ SIGNALS: dict[str, SignalInfo] = {
         "Instruction-like content in a tool result",
         (LLM01, ASI01, ASI06, ATLAS_PI_INDIRECT, ATLAS_CTX_POISON),
         "Treat the content as data; the source record should be cleaned by its owner.",
+    ),
+    "RESPONSE.SANITIZED": SignalInfo(
+        "Tool result neutralised before the agent read it",
+        (LLM01, ASI01, ASI06, ATLAS_PI_INDIRECT),
+        "The flagged fields were marked as untrusted data (or their injected lines removed); the original result's "
+        "hash is in the audit record. Clean the source record.",
     ),
     "FIN.PAYEE_UNVERIFIED": SignalInfo(
         "Payee account not seen in the system of record",

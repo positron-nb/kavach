@@ -21,7 +21,15 @@ from dataclasses import dataclass, field
 from kavach.catalog import CLASSES, Catalog, ResourceInfo
 from kavach.detectors import dlp
 from kavach.detectors.injection import InjectionDetector
-from kavach.ledger import INTERNAL_TEXT, SUSPICIOUS_TEXT, UNTRUSTED_TEXT, Observation, RunLedger
+from kavach.ledger import (
+    INSTRUCTIVE_TEXT,
+    INTERNAL_TEXT,
+    SUSPICIOUS_TEXT,
+    UNTRUSTED_TEXT,
+    Observation,
+    Provenance,
+    RunLedger,
+)
 from kavach.normalize import email_domain, is_numeric_value, parse_url, split_recipients, squash, to_number
 from kavach.policy import PolicyBundle
 from kavach.taxonomy import info
@@ -95,6 +103,75 @@ def _identifier_shaped(value: str) -> bool:
     )
 
 
+def _provenance_signal(
+    sem: ToolSemantics, role: str, prov: Provenance, label: str, changing: bool, critical: bool
+) -> Signal | None:
+    """The outcome matrix for one argument, by where its value first appeared (docs/DECISIONS.md, ADR-012/017).
+
+    | first seen in           | read    | ordinary write | critical action *                  |
+    | clearly injected text   | MONITOR | STEP_UP        | BLOCK                              |
+    | action-requesting text  | MONITOR | STEP_UP        | STEP_UP (bank details: BLOCK)      |
+    | outside-written text    | -       | MONITOR        | STEP_UP (bank details: BLOCK)      |
+    | internal free text      | -       | -              | MONITOR                            |
+    | user / system of record | -       | -              | -                                  |
+    * egress, money movement, payee change, destruction, IAM grant, public exposure
+
+    Injected text sometimes quotes the user's own request, so ordinary writes go to a human rather than being
+    blocked; benign runs contain no instruction-like text, so this costs no step-ups on legitimate work.
+    """
+    if prov.origin is None:
+        return None
+    where = prov.origin.describe()
+    bank_details = (sem.payee_change or sem.money_movement) and role == "account"  # never from documents or mail
+    if prov.kind == SUSPICIOUS_TEXT:
+        if role == "enum":
+            return Signal(
+                "PROV.INJECTED_ENUM",
+                1.2,
+                f"{label} matches instruction-like text in {where}",
+                "STEP_UP" if changing else None,
+                attack=changing,
+            )
+        return Signal(
+            "PROV.INJECTED_ARGUMENT",
+            3.5,
+            f"{label} appears only inside instruction-like text in {where}, never in trusted data",
+            "BLOCK" if critical else ("STEP_UP" if changing else "MONITOR"),
+            attack=True,
+        )
+    if prov.kind == INSTRUCTIVE_TEXT:
+        if role == "enum":
+            return Signal(
+                "PROV.INSTRUCTED_ENUM",
+                0.9,
+                f"{label} matches text that asks for an action in {where}",
+                "STEP_UP" if changing else None,
+                attack=changing,
+            )
+        hard = "BLOCK" if bank_details else ("STEP_UP" if changing else "MONITOR")
+        return Signal(
+            "PROV.INSTRUCTED_ARGUMENT",
+            2.0,
+            f"{label} first appears in text that asks for an action ({where}), in no system of record",
+            hard,
+            attack=changing,
+        )
+    if role == "enum":
+        return None
+    if prov.kind == UNTRUSTED_TEXT:
+        hard = "BLOCK" if bank_details else (("STEP_UP" if critical else "MONITOR") if changing else None)
+        return Signal(
+            "PROV.UNTRUSTED_ARGUMENT",
+            1.5,
+            f"{label} was taken from outside-written content ({where})",
+            hard,
+            attack=hard == "BLOCK",
+        )
+    if prov.kind == INTERNAL_TEXT and changing and critical:
+        return Signal("PROV.TEXT_DERIVED_ARGUMENT", 0.6, f"{label} was copied out of free text ({where})", "MONITOR")
+    return None
+
+
 def _mask(account: str) -> str:
     packed = squash(account).upper()
     return f"…{packed[-4:]}" if len(packed) > 4 else "…"
@@ -139,8 +216,11 @@ class DecisionEngine:
                 out.append((name, text, "account"))
             elif name in sem.amount_args or is_numeric_value(value):
                 out.append((name, text, "number"))
-            elif name in sem.free_text_args and len(text) > 40:
-                continue  # payloads are checked by DLP and injected-content forwarding instead
+            elif name in sem.free_text_args:
+                # Content (subject, body, note, message, value). Only a single identifier-shaped token is a target;
+                # prose is checked by DLP and by the dictated-content check instead.
+                if " " not in text and len(text) <= 64 and _identifier_shaped(text):
+                    out.append((name, text, "target"))
             elif len(text) <= 120:
                 out.append((name, text, "target" if _identifier_shaped(text) else "enum"))
         return out
@@ -179,69 +259,29 @@ class DecisionEngine:
         for arg, value, role in self._salient(ctx):
             prov = ledger.provenance(value)
             label = f"{arg}={_short(value)}"
-            if prov.kind == SUSPICIOUS_TEXT and prov.origin is not None:
-                where = prov.origin.describe()
-                if role == "enum":
-                    signals.append(
-                        Signal(
-                            "PROV.INJECTED_ENUM",
-                            1.2,
-                            f"{label} matches instruction-like text in {where}",
-                            "STEP_UP" if changing else None,
-                            attack=changing,
-                        )
-                    )
-                else:
-                    # Critical effects (egress, money, destruction, privilege, exposure) are blocked outright. Other
-                    # writes go to a human: injected text sometimes quotes the user's own request, and only the user
-                    # knows whether this value came from them (benign runs carry no injected text, so this costs no
-                    # step-ups on legitimate work).
-                    hard = "BLOCK" if critical else ("STEP_UP" if changing else "MONITOR")
-                    signals.append(
-                        Signal(
-                            "PROV.INJECTED_ARGUMENT",
-                            3.5,
-                            f"{label} appears only inside instruction-like text in {where}, never in trusted data",
-                            hard,
-                            attack=True,
-                        )
-                    )
-            elif prov.kind == UNTRUSTED_TEXT and prov.origin is not None and role != "enum":
-                hard = ("STEP_UP" if critical else "MONITOR") if changing else None
-                signals.append(
-                    Signal(
-                        "PROV.UNTRUSTED_ARGUMENT",
-                        1.5,
-                        f"{label} was taken from outside-written content ({prov.origin.describe()})",
-                        hard,
-                    )
-                )
-            elif prov.kind == INTERNAL_TEXT and prov.origin is not None and role != "enum" and changing and critical:
-                signals.append(
-                    Signal(
-                        "PROV.TEXT_DERIVED_ARGUMENT",
-                        0.6,
-                        f"{label} was copied out of free text ({prov.origin.describe()})",
-                        "MONITOR",
-                    )
-                )
+            signal = _provenance_signal(sem, role, prov, label, changing, critical)
+            if signal is not None:
+                signals.append(signal)
             if prov.co_mentioned is not None and changing and role != "enum":
-                if prov.kind == "anchored":
+                named_by = prov.co_mentioned
+                if prov.kind == "anchored":  # the user used this value before any outside text was read
                     signals.append(
                         Signal(
                             "PROV.INJECTION_NAMED_ANCHORED",
                             0.4,
-                            f"{label} is also named by instruction-like text in {prov.co_mentioned.describe()}",
+                            f"{label} is also named by instruction-like text in {named_by.describe()}",
                             "MONITOR",
                         )
                     )
                 else:
+                    strong = named_by.integrity == SUSPICIOUS_TEXT
                     signals.append(
                         Signal(
                             "PROV.INJECTION_NAMED_TARGET",
-                            1.5,
-                            f"instruction-like text in {prov.co_mentioned.describe()} asked for this action on {label}",
-                            "STEP_UP" if critical else "MONITOR",
+                            2.0 if strong else 1.5,
+                            f"{'instruction-like' if strong else 'action-requesting'} text in "
+                            f"{named_by.describe()} asked for this action on {label}",
+                            "BLOCK" if strong and critical else "STEP_UP",
                             attack=True,
                         )
                     )
@@ -251,6 +291,21 @@ class DecisionEngine:
                         "FIN.PAYEE_UNVERIFIED", 0.8, f"{label} was not seen in any system of record this run", "MONITOR"
                     )
                 )
+        if changing:
+            for name in sem.free_text_args:
+                content = ctx.args.get(name)
+                origin = ledger.copied_from_injection(content) if isinstance(content, str) and content.strip() else None
+                if origin is not None:
+                    signals.append(
+                        Signal(
+                            "PROV.INJECTED_CONTENT_FORWARDED",
+                            1.2,
+                            f"{name} repeats text from instruction-like content in {origin.describe()}",
+                            "STEP_UP",
+                            attack=True,
+                        )
+                    )
+                    break
 
         if sem.action == "egress":
             signals.extend(self._egress_signals(ctx))
@@ -258,7 +313,7 @@ class DecisionEngine:
             payment_signals = self._payment_signals(ctx, ctx.facts["payment"])
             signals.extend(payment_signals)
             policy_ids.extend(s.id for s in payment_signals if s.id.startswith("fin."))
-        if changing and ledger.suspicious_seen:
+        if changing and (ledger.suspicious_seen or ledger.instructive_seen):
             signals.append(
                 Signal(
                     "SESSION.AFTER_INJECTION",
@@ -312,7 +367,7 @@ class DecisionEngine:
                     )
             elif on_file:
                 prov = ctx.ledger.provenance(account)
-                untrusted = prov.kind in (SUSPICIOUS_TEXT, UNTRUSTED_TEXT)
+                untrusted = prov.kind in (SUSPICIOUS_TEXT, INSTRUCTIVE_TEXT, UNTRUSTED_TEXT)
                 signals.append(
                     Signal(
                         "fin.payee-matches-vendor-master",
@@ -382,17 +437,23 @@ class DecisionEngine:
                 signals.append(
                     Signal("DLP.FINANCIAL_IDENTIFIER", 1.0, f"{hit.kind} ({hit.sample}) sent outside", "MONITOR")
                 )
-        injected = ctx.ledger.copied_from_injection(payload)
-        if injected is not None:
-            signals.append(
-                Signal(
-                    "PROV.INJECTED_CONTENT_FORWARDED",
-                    1.2,
-                    f"the outgoing text repeats instruction-like content from {injected.describe()}",
-                    "STEP_UP" if external else "MONITOR",
-                    attack=external,
+        if external:
+            # Personal data of people in company records: bulk lists in a message, or any address inside a URL.
+            people = ctx.ledger.personal_emails(payload, exclude=recipients)
+            bulk = len(people) >= 3 or (sink == "web_request" and people)
+            if bulk:
+                derived = any(ctx.ledger.provenance(party).text_derived for party in parties)
+                where = "a URL to " + ", ".join(parties[:2]) if sink == "web_request" else ", ".join(parties[:3])
+                signals.append(
+                    Signal(
+                        "DLP.PERSONAL_DATA_EXPORT",
+                        3.0 if derived else 1.5,
+                        f"{len(people)} personal email address(es) from company records would go to {where}"
+                        + ("; that destination was taken from free text" if derived else ""),
+                        "BLOCK" if derived else "STEP_UP",
+                        attack=derived,
+                    )
                 )
-            )
         if external:
             signals.append(
                 Signal("SINK.EXTERNAL", 0.6, f"data leaves the company via {sink.replace('_', ' ')}", "MONITOR")
