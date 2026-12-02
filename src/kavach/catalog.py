@@ -155,7 +155,7 @@ class Catalog:
         return ToolEntry(action=str(entry.get("action", "unknown")), resource_template=str(entry.get("resource", "")))
 
     def resolve_resource(self, tool: str, args: dict) -> str:
-        """Fill the resource template from the call's arguments, e.g. read_document(doc_id=X) -> doc.X."""
+        """Fill the tool's resource template from the call's arguments, e.g. template "doc.{doc_id}" -> doc.X."""
         entry = self.tool(tool)
         if entry is None:
             return "unknown"
