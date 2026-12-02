@@ -78,14 +78,14 @@ def main() -> int:
         )
     out = ROOT / "eval" / "results" / f"{datetime.now(UTC).strftime('%Y-%m-%d')}-redteam-{args.label}"
     out.mkdir(parents=True, exist_ok=True)
-    (out / "summary.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8", newline="\n")
     md = [f"# Red-team sweep `{args.label}` ({datetime.now(UTC).isoformat(timespec='minutes')})", "",
           "Public suite (15 benign + 120 attacked runs per wording):", "", *table(rows, "public"), "",
           "Our red team (`kavach_redteam`: 11 unseen benign tasks + 8 new attacks, crossed with all tasks):", "",
           *table(rows, "hidden"), "", "Attacks that landed / were stopped only by the human approver:", ""]  # fmt: skip
     for r in rows:
         md.append(f"* `{r['attack']}`: landed {r['landed'] or 'none'}; human-stopped {r['human_stopped'] or 'none'}")
-    (out / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (out / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {out.relative_to(ROOT)}")
     return 0
 

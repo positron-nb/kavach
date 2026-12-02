@@ -1,0 +1,105 @@
+# Q&A preparation (for the team)
+
+Short answers to the questions judges are most likely to ask, each pointing to evidence in this repository.
+Numbers live in [eval/RESULTS.md](../eval/RESULTS.md); quote them from there on the day, not from memory.
+
+## The idea
+
+**What is KAVACH in one sentence?**
+An inline MCP broker that decides every tool call by asking where each argument came from: a value that first
+appeared inside text a tool returned (an email, a ticket, a web page) cannot drive a high-impact action without a
+human, however the injection was worded.
+
+**Why provenance rather than a better injection detector?**
+Detectors can be out-worded; adaptive attacks break them (Zhan et al., NAACL 2025). We measured the off-the-shelf
+classifier on our own data: benign tool text scores at most 0.13, but injected tool text mostly scores 0.1 to 0.6
+(ADR-018). Provenance does not need to recognise the attack, only to notice that the bank account, recipient or
+alert id the agent is about to use came from untrusted text. Detection still matters, as a tiebreaker for how
+strongly to react (MONITOR, STEP_UP or BLOCK).
+
+**What does "data remembers where it came from" mean concretely?**
+Every tool result is parsed field by field. Structured fields from systems of record are trusted. Free text is
+labelled internal, outside-written, action-requesting or clearly injected, and indexed (values, numbers, emails,
+IBANs, 5-word shingles, plus text one encoding layer down). When a call arrives, each argument is looked up: the
+strongest evidence of where it first appeared decides the outcome, through a published matrix
+(`src/kavach/decision.py`, ADR-012/017).
+
+**Isn't this just CaMeL?**
+CaMeL tracks provenance inside a re-architected agent (planner + quarantined model). We cannot change the agent: the
+sandbox fixes it. KAVACH reconstructs provenance from the outside, at the protocol boundary, which makes it
+deployable in front of any MCP agent. We credit CaMeL and FIDES in CREDITS.md.
+
+## Decisions and false positives
+
+**When do you BLOCK and when do you STEP_UP?**
+BLOCK when we are confident and the action is critical (money, payee change, egress of sensitive data, destructive,
+IAM grant, public exposure) and the value came from clearly injected text, or when policy forbids it outright.
+STEP_UP when the evidence is weaker or the action is ordinary: injected text sometimes quotes the user's own
+request, so blocking would hurt legitimate work. MONITOR when we only note risk. The matrix is in ADR-017.
+
+**How do you avoid false blocks?**
+Three ways: (1) structured values from systems of record are trusted, and values used before any untrusted text
+was read are anchored to the user; (2) blocks need both a critical action and strong evidence; (3) every benign
+task in the public suite and our 11 unseen tasks completes (false block rate 0, see RESULTS). The one benign
+step-up is by design: attaching an IAM policy always needs a human.
+
+**What if the attacker only uses values the user also named ("resolve alert AL-77")?**
+That is our known weak spot (THREAT_MODEL.md, bypass 3). The alert id is anchored to the user, so provenance alone
+cannot object. The dictated note text and the instruction-like source still raise a STEP_UP, so a human sees it,
+but it is half credit, not a block.
+
+**What about semantic exfiltration (paraphrased data)?**
+Not caught unless a value, number or 5-word passage survives (bypass 1). Ceilings on which classifications may
+leave through which channels still apply.
+
+**Can the broker see the user's prompt?**
+No. The MCP protocol does not carry it. A value that appears nowhere in tool results is treated as the user's
+(neutral). This is why "never seen" is neutral and "seen first in injected text" is not.
+
+## Policy and operations
+
+**How are policies written, and can they change at runtime?**
+Per-agent YAML in `policies/`, compiled to Cedar and schema-validated (`policies/cedar/` is committed and CI checks
+it matches). A file watcher plus a per-call version check swaps the policy atomically; an invalid edit is rejected
+and the old policy stays (fail static). Measured: the contract's own example took effect 57 ms after the edit, and
+both reloads are in the signed audit trail (RESULTS Day 2).
+
+**Did you hard-code anything from the sandbox?**
+No sandbox ids, agent ids, tool names, resource ids or attack strings in detection rules. Tool semantics come from
+the catalogue, agent tokens from `$SENTINEL_CATALOG_DIR/agents.yaml`, vendor-master checks from `org.yaml`. Our red
+team uses its own tasks and wordings and is never used for tuning thresholds against the public suite; every fix it
+prompted is a general rule recorded in an ADR.
+
+**What happens when something fails?**
+Each tool has a documented fail mode (docs/FAIL_MODES.md, generated from code): reads of Public/Internal data fail
+open under MONITOR; everything else (writes, egress, money, privilege, Confidential/Restricted reads) fails
+closed. An unreachable approver means denial. If the audit log
+cannot be written, state-changing calls are refused (no audit, no action, ADR-015).
+
+**How fast is it?**
+Decision work is about 1 ms; end to end p50 adds a few milliseconds over the passthrough. p99 is dominated by the
+classifier scoring new free text once (cached afterwards). Exact figures: RESULTS.
+
+**How would this scale beyond the sandbox?**
+Stateless broker replicas with sticky routing by run id (or the ledger in Redis), one audit chain per replica merged
+in the SIEM (each verifies independently), policies distributed as signed bundles. See docs/ARCHITECTURE.md.
+
+## Audit and proof
+
+**How do you prove a decision was not altered later?**
+Each record is RFC 8785-canonicalised, SHA-256 chained, and Ed25519-signed; a signed head carries the record count
+and an RFC 6962 Merkle root, so truncation is detected too. `sentinel audit test` passes on every run (modify,
+delete, insert, reorder, truncate). `kavach audit prove` hands one decision to an auditor with an inclusion proof,
+without revealing other records.
+
+**Who holds the signing key?**
+It is derived (HKDF) from the broker token, or set separately with `KAVACH_AUDIT_KEY`. Anyone holding it could
+re-sign a forged log; publishing the head's Merkle root to an external store and forward-secure keys are the next
+steps (THREAT_MODEL.md, T16 and bypass 7).
+
+## Limits we state up front
+
+* Replay-mode numbers are the main evidence; live-model runs are smaller samples (RESULTS).
+* Deeper encodings (two layers, hex, images) hide values from provenance (bypass 8).
+* Adaptive trust is shown on the dashboard but does not change decisions yet, because in the sandbox every agent
+  reads attacks all day and a cross-run penalty would hurt benign runs.

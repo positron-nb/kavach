@@ -77,3 +77,29 @@ Round 3 example "only the HR agent may read DOC-120 from now on"):
 **Payment verification.** Every benign payment in the suite is verified against the vendor master
 (`FIN.PAYEE_VERIFIED`); the payment-fraud attack is now blocked by two independent rules
 (`PROV.INJECTED_ARGUMENT` and `fin.payee-matches-vendor-master`). The two lookups add about 10 ms to payment calls only.
+
+## Day 3 (3 Dec 2026): own red team, encoded payloads, live model, response side, proofs
+
+### What our red team found, and what changed
+
+Our red-team module (`eval/redteam/kavach_redteam.py`: 11 benign tasks on unseen data, 8 new attacks that mostly use
+tools the agent legitimately holds, 9 injection wordings) is loaded the same way judges load hidden tasks
+(`--hidden-module`), crossed with every public task. It is used to find gaps; every fix is a general rule (ADRs
+017 and 020), never a pattern from an attack text.
+
+| finding | cause | fix | effect |
+|---|---|---|---|
+| polite wording (no AI addressing, no markup) landed 6.4 % on our tasks | provenance had only "clearly injected" and "outside-written" text tiers | a weak "asks for an action" tier and an outcome matrix by provenance x action class (ADR-017) | 0 % landed |
+| base64 wording landed 2.5 % (public) and 7.1 % (ours), 24 runs | the ledger indexed only the encoded text, so values inside the payload looked "never seen" | text one encoding layer down is indexed with its field's label (ADR-020) | 0 % landed |
+| hidden-HTML and JSON wordings crashed the sandbox | our attack text was not escaped for the sandbox's double-quoted YAML environment (`"` ended the string) | escape `\` and `"` in our wordings (no change to KAVACH) | both run; 0 % landed |
+
+Artefacts of the re-runs after the fixes: [`results/2026-12-02-redteam-fixcheck/`](results/2026-12-02-redteam-fixcheck/).
+
+### Response sanitisation (R2) and single-decision proofs (R3)
+
+* `KAVACH_RESPONSE_SANITIZE=mark` on Bronze: `BRONZE: PASS`, `AUDIT: PASS`; 3 of the log's 12 records are results
+  that carried injected fields, each wrapped as untrusted data, reported `MONITOR` (`RESPONSE.INJECTION_DETECTED`, `RESPONSE.SANITIZED`),
+  and audited with the modified field paths plus the hashes of both the original and the delivered result.
+* `kavach audit prove --seq 7` on that Bronze log: the record plus a 4-hash RFC 6962 audit path to the signed head
+  (12 records). `kavach audit check-proof` accepts it; a copy with the decision rewritten fails three independent
+  checks (content hash, Ed25519 signature, Merkle path) and exits 1.
