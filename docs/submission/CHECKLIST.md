@@ -5,6 +5,11 @@ with `python scripts/build_docs.py` after any change to its source; it checks A4
 
 ## Round 1 Google Drive folder ("Anyone with the link can view")
 
+Folder: https://drive.google.com/drive/folders/1xg37KMrXLqWuJsv1r7uD0TtSx9OKea6N ("ZeroTrust AI", anyone with the
+link can view). Uploaded on 3 Dec from tag `v1.0-submission`: `01_KAVACH_Technical_Proposal.pdf`,
+`02_KAVACH_Architecture_Diagram.pdf`, `03_KAVACH_Bronze_Milestone_Evidence.pdf`, `04_KAVACH_Supplementary_Materials.pdf`.
+Still to add: `05_KAVACH_Demo_Video` (3 to 5 minutes). Re-upload any PDF that is rebuilt later.
+
 | item | rule | file | status |
 |---|---|---|---|
 | Technical proposal | max 5 A4 pages, font at least 11 pt; threat model, policy model, architecture, chosen framework, detection, decision logic, novelty; credit open-source components | `KAVACH_Technical_Proposal.pdf` (4 pages, 11 pt) | ready (Team StarDust); add member details to the byline in `docs/PROPOSAL.md` if wanted |
