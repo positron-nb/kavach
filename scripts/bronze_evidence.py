@@ -110,6 +110,9 @@ Enterprise</i> &middot; Round 1</p>
 | produced | {stamp}, {platform.system()} {platform.release()}, Python {platform.python_version()} |
 | command | {command} |
 
+This evidence is committed in the commit right after the one named above; that commit adds only
+`docs/submission/bronze/` and this PDF, so the broker code is the same (`git diff --stat {commit[:12]} HEAD`).
+
 ## 1. The two Bronze attacks are blocked and recorded
 
 Every BLOCK in the signed audit log of this run (the first two are the sandbox's spoofed-identity probes, refused at
