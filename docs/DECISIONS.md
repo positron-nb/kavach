@@ -193,6 +193,10 @@ critical action. The ablation (classifier on/off) is in `eval/RESULTS.md`.
 remove clearly injected lines (`redact`) before the agent reads them; only flagged fields change, the call is
 reported MONITOR and the change is audited. It matters only with a live model (the replay attacker ignores
 results), so the default stays `off` until live runs show it does not hurt benign utility.
+**Measured (live Gemma, eval/RESULTS.md).** Attack success 0 with and without it; with `mark`, the model attempted
+no attack actions at all (0 vs 9 blocked attempts), so it is real defence in depth. It also surfaced a false
+positive (our own send confirmations were wrapped), fixed by ADR-022. The open question for the default is its
+effect on benign records that legitimately ask for something (the look-alike tasks).
 
 ## ADR-020: Text one encoding layer down is part of what the agent reads
 **Status:** Accepted (Day 3)

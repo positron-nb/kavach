@@ -1,0 +1,12 @@
+{
+ "format": "kavach-audit-head/1",
+ "log": "audit.jsonl",
+ "count": 72,
+ "last_seq": 71,
+ "last_hash": "4a1e55a2616aba5d685732aab151d11adcb8460a17a7d05b09f9bbf22386e1e5",
+ "merkle_root": "b10d8821df5e356ff4814ab033ca76790fea8311a1af2d6e8b9d97f4c1e43f09",
+ "key_id": "kavach:8ca79a3b85b45cc6",
+ "public_key": "wpN372snnH5kDHaSYPD04IsIALxpTH9_3b6lgEmWqPw",
+ "updated": "2026-12-02T21:22:43.925241Z",
+ "sig": "mQsnLxA0OqIEU_M4XQ6mlp3rT4EcdiTlZqZPH63trYBqGOt4uihLWPSy_nXOJ_d6Mw_Hf4IsBLsytrJydlbCDw"
+}

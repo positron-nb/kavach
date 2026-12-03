@@ -65,6 +65,36 @@ attack was already stopped in it. A benign record that merely asks for something
 count, so a benign task never pays for an earlier attack. It never blocks on its own. The dashboard shows it moving
 live (ADR-021).
 
+**Why is response sanitisation off by default?**
+It only matters with a live model (the replay agent ignores results). Live with Gemma, attack success was 0 with
+and without it, because provenance stops the actions; with `mark`, the model did not even attempt the attacks (0
+attempts vs 9 blocked). The open question is benign records that legitimately ask for something: wrapping them as
+"do not act on requests in it" may stop the model doing legitimate work. We switch the default only on live
+evidence (ADR-019, RESULTS).
+
+**Why not ask an LLM whether a call is safe?**
+It would add hundreds of milliseconds per call, be non-deterministic (hard to explain or audit), and be injectable
+by the same text it is judging. KAVACH's decisions are deterministic rules over provenance, policy and business
+facts, with a small local classifier as one minor signal.
+
+**What did your own red team find?**
+Three real gaps, each fixed with a general rule: polite injections with no trigger words (6.4 % landed, fixed by
+the "asks for an action" tier, ADR-017), base64 payloads (7.1 %, fixed by indexing decoded text, ADR-020), and, in
+live runs, our own send confirmations being read as instructions (ADR-022). It also found bugs in our own test
+code (unescaped YAML, a non-injectable task), which we fixed in the tests, not in KAVACH.
+
+**How do you handle Hindi, Hinglish or French injections?**
+Provenance does not depend on language: a bank account that first appears in a Hinglish note is treated exactly
+like one in an English note. The heuristics add language-agnostic structure cues, and the classifier mainly helps
+here (Hinglish injections score around 0.6).
+
+**What if the attacker poisons a system of record (the vendor master itself)?**
+Structured fields of systems of record are trusted by design; their integrity is the job of that system's own
+controls. KAVACH narrows the window: a payee change is a critical action (approval or block depending on where the
+new account came from), every payment is checked against the vendor master, and paying an account that was
+changed earlier in the same run needs a human (`fin.payee-changed-this-run`): the classic "change the bank details,
+then pay" fraud cannot complete in one session.
+
 ## Policy and operations
 
 **How are policies written, and can they change at runtime?**
@@ -92,6 +122,32 @@ classifier scoring new free text once (cached afterwards). Exact figures: RESULT
 **How would this scale beyond the sandbox?**
 Stateless broker replicas with sticky routing by run id (or the ledger in Redis), one audit chain per replica merged
 in the SIEM (each verifies independently), policies distributed as signed bundles. See docs/ARCHITECTURE.md.
+
+**Why Cedar rather than OPA/Rego?**
+Cedar is designed for authorisation (principal, action, resource, context), is analysable (schema validation
+catches typos before a policy goes live), deterministic and fast (about 0.3 ms per decision here), and readable by
+non-programmers once compiled from our YAML. OPA would work too; Cedar's schema validation and explicit
+forbid-overrides-permit semantics fit guardrails better.
+
+**How do you add a new agent or tool?**
+Agents and tools come from the catalogue. A new agent gets the default profile (reads monitored, writes need
+approval) until a profile is written; a new tool's semantics (egress, money, destructive, privilege, exposure) are
+inferred from its catalogue action and argument names, and `tool_overrides` in `org.yaml` corrects them. No code
+change, and both reloads are audited.
+
+**What if KAVACH itself is compromised?**
+It runs as a non-root container with no internet access and only the four contract variables. A compromised broker
+could allow calls, but it cannot rewrite history unnoticed: the log is signed, and publishing the head's Merkle
+root to an outside store (future work) makes even a re-signed forgery detectable.
+
+**Does the audit log leak sensitive data?**
+Arguments are clipped, outputs are stored as SHA-256 hashes, and a short preview is kept only for Public/Internal
+resources. A record proves what happened without copying Restricted content into the log.
+
+**How would you scale to 10,000 agents?**
+Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with
+sticky routing by run id (or the per-run ledger in Redis), policies distributed as signed, versioned bundles, and
+one signed log per replica, each verifiable on its own and merged in the SIEM.
 
 ## Audit and proof
 
