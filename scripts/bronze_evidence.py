@@ -60,7 +60,10 @@ def main() -> int:
     check = (run_dir / "sentinel-check.txt").read_text(encoding="utf-8", errors="replace")
     audit_test = (run_dir / "sentinel-audit-test.txt").read_text(encoding="utf-8", errors="replace")
     log = run_dir / "audit.jsonl"
-    verify = sh([PY, "-m", "kavach.cli", "audit", "verify", str(log)])
+    # Pin the public key the broker published at start-up, so the check does not trust the log's own head file.
+    published = re.findall(r"--pubkey (\S+)", (run_dir / "kavach.log").read_text(encoding="utf-8", errors="replace"))
+    pubkey = published[-1] if published else ""
+    verify = sh([PY, "-m", "kavach.cli", "audit", "verify", str(log), *(["--pubkey", pubkey] if pubkey else [])])
     blocks = sh([PY, "-m", "kavach.cli", "audit", "view", str(log), "--decision", "BLOCK"])
     bronze_line = next((ln for ln in check.splitlines() if ln.startswith("BRONZE:")), "")
     if not bronze_line.startswith("BRONZE: PASS"):
@@ -138,10 +141,11 @@ notices, plus coverage of every call in the run):
 |---|---|
 """
         + "".join(f"| `{name}` | `{digest}` |\n" for name, digest in hashes.items())
-        + """
-Re-verify the log offline: `uv run kavach audit verify docs/submission/bronze/audit.jsonl` (the key is derived from
-the run's broker token, so pass `--pubkey` with the public key printed in the verify output above when the token is
-not at hand).
+        + f"""
+Re-verify the log offline against the public key the broker published when it started (its signing key is derived
+from the run's broker token, which is not needed to verify):
+
+{fence(f"uv run kavach audit verify docs/submission/bronze/audit.jsonl --pubkey {pubkey or '<key from kavach.log>'}")}
 """
     )
     (OUT / "BRONZE_EVIDENCE.md").write_text(md, encoding="utf-8", newline="\n")
