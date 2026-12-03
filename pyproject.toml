@@ -5,7 +5,7 @@ description = "KAVACH: a provenance-aware Zero Trust security broker for MCP age
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "Team KAVACH" }]
+authors = [{ name = "Team StarDust" }]
 requires-python = ">=3.12"
 dependencies = [
     "mcp==2.3.0",          # same pin as the Sentinel Sandbox, so the wire protocol matches exactly

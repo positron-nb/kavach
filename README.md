@@ -1,6 +1,6 @@
 # KAVACH
 
-*Data remembers where it came from.*
+*Data remembers where it came from.* Built by **Team StarDust** for Techfest 2026-27 x Zscaler.
 
 KAVACH (Sanskrit for "armour") is an open-source inline security broker that sits between autonomous AI agents
 and their tools (MCP). For every tool call it answers the challenge question of the Techfest 2026-27 x Zscaler

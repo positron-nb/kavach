@@ -1,6 +1,6 @@
 # KAVACH: a provenance-aware Zero Trust broker for MCP agents
 
-<p class="byline">Team KAVACH &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
+<p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
 Round 1 technical proposal &middot; open source (Apache-2.0); every number is reproduced in the repository's
 <code>eval/RESULTS.md</code> with its raw artefacts</p>
 

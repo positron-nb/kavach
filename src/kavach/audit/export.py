@@ -84,7 +84,7 @@ def to_ocsf(record: dict) -> dict:
         else [],
         "metadata": {
             "version": "1.3.0",
-            "product": {"name": "KAVACH", "vendor_name": "Team KAVACH", "version": __version__},
+            "product": {"name": "KAVACH", "vendor_name": "Team StarDust", "version": __version__},
             "log_name": "kavach-audit",
             "sequence": record.get("seq"),
             "uid": record.get("hash"),

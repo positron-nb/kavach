@@ -1,6 +1,6 @@
 # KAVACH: supplementary materials
 
-<p class="byline">Team KAVACH &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic
+<p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic
 Enterprise</i></p>
 
 This single document holds the supplementary technical material behind the technical proposal, as the submission

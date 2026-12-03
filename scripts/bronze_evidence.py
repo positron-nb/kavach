@@ -100,7 +100,7 @@ def main() -> int:
     md = (
         f"""# KAVACH: Bronze milestone evidence
 
-<p class="byline">Team KAVACH &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic
+<p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic
 Enterprise</i> &middot; Round 1</p>
 
 | | |

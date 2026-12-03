@@ -1,6 +1,6 @@
 # KAVACH security evaluation report
 
-<p class="byline">Team KAVACH &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
+<p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
 Round 2 security evaluation report &middot; every number is reproduced in the repository's <code>eval/RESULTS.md</code>, which
 links the raw artefacts (<code>sentinel check</code> reports, signed audit logs)</p>
 
