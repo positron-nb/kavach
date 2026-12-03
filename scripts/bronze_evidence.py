@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -29,7 +30,8 @@ PY = sys.executable
 
 
 def sh(cmd: list[str]) -> str:
-    done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}  # the console code page would mangle characters such as "…"
+    done = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return (done.stdout + done.stderr).strip()
 
 
