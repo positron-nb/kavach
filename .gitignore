@@ -26,6 +26,7 @@ sentinel-sandbox-v1.1.zip
 /logs/
 *.jsonl.head
 !eval/results/**/*.jsonl.head
+!docs/submission/bronze/*.jsonl.head
 *.log
 
 # Model weights are downloaded at image build time, never committed
