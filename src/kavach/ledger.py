@@ -27,7 +27,7 @@ import yaml
 
 from kavach.catalog import ResourceInfo
 from kavach.detectors.injection import InjectionDetector, InjectionFinding
-from kavach.normalize import Entities, extract, norm, squash, to_number, word_shingles
+from kavach.normalize import EMAIL, URL, Entities, extract, norm, squash, to_number, word_shingles
 
 try:  # libyaml is ~10x faster when available
     _YAML_LOADER = yaml.CSafeLoader
@@ -110,9 +110,14 @@ class Observation:
         return [(o, f) for o, f in self.findings if f.suspicious]
 
 
-def _is_free_text(value: str) -> bool:
+def _is_free_text(value: str, outside_written: bool = False) -> bool:
+    """Prose rather than a structured value. Short multi-word strings count as text when outsiders wrote them or
+    when they carry an email address or URL, so the values inside keep their origin (a ticket subject such as
+    "Refund to ap@far-away.example" is not a system-of-record value). Single values (ids, accounts) stay attributes."""
     spaces = value.count(" ")
-    return "\n" in value or (len(value) >= 48 and spaces >= 5) or spaces >= 8
+    if "\n" in value or (len(value) >= 48 and spaces >= 5) or spaces >= 8:
+        return True
+    return spaces > 0 and (outside_written or bool(EMAIL.search(value) or URL.search(value)))
 
 
 def _account_like(squashed: str) -> bool:
@@ -183,7 +188,7 @@ class RunLedger:
             if isinstance(parsed, dict | list):
                 for path, leaf in _walk(parsed):
                     self._observe_leaf(call, tool, resource, path, leaf, detector, obs)
-            elif raw_text or (isinstance(parsed, str) and _is_free_text(parsed)):
+            elif raw_text or (isinstance(parsed, str) and _is_free_text(parsed, resource.external_content)):
                 self._add_segment(call, tool, resource, "", str(output), detector, obs, force_untrusted=raw_text)
             # Short scalar outputs ("Email sent to ...", "Bucket x created") only echo our own arguments.
         return obs
@@ -198,7 +203,7 @@ class RunLedger:
                 self.sensitive_numbers.setdefault(float(leaf), origin)
             return
         text = str(leaf)
-        if _is_free_text(text):
+        if _is_free_text(text, resource.external_content):
             self._add_segment(call, tool, resource, path, text, detector, obs)
             return
         origin = Origin(call, tool, resource.id, path, resource.rank, TRUSTED)

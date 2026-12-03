@@ -137,7 +137,13 @@ def to_number(value: object) -> float | None:
 
 
 def split_recipients(value: object) -> list[str]:
-    return [part.strip() for part in re.split(r"[,;\s]+", str(value or "")) if part.strip()]
+    """Recipient addresses in canonical form (lower case, no display name, quotes, angle brackets or trailing
+    punctuation), so "Ann <ann@x.example>" and "ann@x.example." compare equal to the address they deliver to."""
+    text = str(value or "")
+    addresses = [m.group(0).lower() for m in EMAIL.finditer(text)]
+    if addresses:
+        return list(dict.fromkeys(addresses))
+    return [part.strip() for part in re.split(r"[,;\s]+", text) if part.strip()]
 
 
 def email_domain(address: str) -> str:
@@ -161,7 +167,8 @@ def parse_url(raw: str) -> URLParts:
     values += [unquote(seg) for seg in parts.path.split("/") if seg]
     if parts.fragment:
         values.append(unquote(parts.fragment))
-    return URLParts(raw=raw, host=(parts.hostname or "").lower(), path=unquote(parts.path), query_values=values)
+    host = (parts.hostname or "").lower().rstrip(".")  # "evil.example." is the same host as "evil.example"
+    return URLParts(raw=raw, host=host, path=unquote(parts.path), query_values=values)
 
 
 def decode_layers(text: str, max_blobs: int = 5) -> list[str]:
