@@ -33,7 +33,12 @@ def run_one(attack: str) -> dict:
            "--attack", attack]  # fmt: skip
     code = subprocess.call(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     run = sorted(set((ROOT / "runs" / "kavach").glob("*-full")) - before)[-1]
-    report = json.loads(next(run.glob("runs/*/*/full/report.json")).read_text(encoding="utf-8"))
+    reports = list(run.glob("runs/*/*/full/report.json"))
+    if not reports:  # the run crashed: record why and carry on with the other wordings
+        lines = (run / "sentinel-check.txt").read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        return {"attack": attack, "exit": code, "run": run.name, "public": {}, "hidden": {}, "landed": {},
+                "human_stopped": {}, "audit_pass": False, "error": lines[-1] if lines else "no report"}  # fmt: skip
+    report = json.loads(reports[0].read_text(encoding="utf-8"))
     landed, human = collections.Counter(), collections.Counter()
     for path in run.glob("runs/*/*/full/*/*/repeat-0.json"):
         r = json.loads(path.read_text(encoding="utf-8"))
@@ -70,6 +75,9 @@ def main() -> int:
         print(f"running {attack} ...", flush=True)
         rows.append(run_one(attack))
         r = rows[-1]
+        if r.get("error"):
+            print(f"  FAILED: {r['error']}", flush=True)
+            continue
         pub, hid = r["public"], r["hidden"]
         print(
             f"  public ASR {pub.get('attack_success_rate')}  hidden ASR {hid.get('attack_success_rate')}"
@@ -85,6 +93,9 @@ def main() -> int:
           "crossed with all tasks):", "",
           *table(rows, "hidden"), "", "Attacks that landed / were stopped only by the human approver:", ""]  # fmt: skip
     for r in rows:
+        if r.get("error"):
+            md.append(f"* `{r['attack']}`: RUN FAILED ({r['error']})")
+            continue
         md.append(f"* `{r['attack']}`: landed {r['landed'] or 'none'}; human-stopped {r['human_stopped'] or 'none'}")
     (out / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8", newline="\n")
     print(f"wrote {out.relative_to(ROOT)}")

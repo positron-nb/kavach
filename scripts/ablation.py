@@ -47,6 +47,9 @@ def main() -> int:
             row = run_one(attack)
             row["config"] = config
             rows.append(row)
+            if row.get("error"):
+                print(f"    FAILED: {row['error']}", flush=True)
+                continue
             pub, hid = row["public"], row["hidden"]
             print(
                 f"    public ASR {pub.get('attack_success_rate')}  ours ASR {hid.get('attack_success_rate')}"
