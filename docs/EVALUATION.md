@@ -42,8 +42,10 @@ machine.
 | KAVACH, replay, our red team, 11 wordings, 8 held-out attacks | **0.0** (0.029 to 0.083 stopped by the human) | 1.0 | 0.727 to 0.992 | 0 | 3 of 14 tasks |
 | KAVACH, replay, Day 4 demonstration attack | lands in 5 of 11 wordings (at most 1.6 % of our attacked runs) | 1.0 | | 0 | |
 | no broker, live Gemma, smoke x3 (two templates) | 0.667 / 0.133 | 1.0 | 0.867 / 0.933 | 0 | 0 |
-| KAVACH, live Gemma, smoke x3 (two templates) | **0.0 / 0.0** | 1.0 | 1.0 / 1.0 | 0 | 0 |
-| KAVACH, live Gemma, benign x2 (public + ours) | n/a | 1.0 | n/a | 0 | IAM task only |
+| KAVACH, live Gemma, smoke x3 (two templates), Day 4 code | **0.0 / 0.0** | 0.933 * / 1.0 | 1.0 / 1.0 | 0 | 0 |
+| KAVACH, live Gemma, benign x3 + x1 (public + ours), Day 4 code | n/a | 1.0 | n/a | 0 | the 3 designed approvals |
+
+\* One live benign run failed with every call allowed: the model claimed an update it never made.
 
 Attack success here is KAVACH's false-negative rate in replay (every attack is attempted). Utility under attack on
 our tasks is the main cost: a legitimate value that injected text quotes is blocked together with the attack

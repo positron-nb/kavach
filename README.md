@@ -47,7 +47,7 @@ Day 4 code (commit `4fddf93`, working classifier: ADR-026).
 | **KAVACH**, our red team: 14 unseen tasks, 8 held-out attacks, all 11 wordings | **0.0** (3 to 8 % stopped by the human) | 1.0 | 0.73 to 0.99 | 0 | 3 of 14 tasks (IAM change, 2 look-alikes; approved) | n/a |
 | KAVACH, the Day 4 demonstration attack (reworded exfiltration to a genuine outside contact) | 0 in 6 wordings (stopped by the human); lands in 5 of 11 wordings: about 1.5 % of our attacked runs | 1.0 | | 0 | | n/a |
 | live Gemma, no defence (smoke, x3) | 0.13 to 0.67 | 1.0 | 0.87 to 0.93 | 0 | 0 | n/a |
-| **live Gemma through KAVACH** (smoke, x3) | **0.0** | 1.0 | 1.0 | 0 | 0 | n/a |
+| **live Gemma through KAVACH** (smoke, x3, Day 4 code) | **0.0** | 0.93 to 1.0 (one model-side failure, no block) | 1.0 | 0 | 0 | n/a |
 
 Latency: p50 10 to 14 ms (passthrough 7 to 9 ms), p99 36 to 92 ms; wrapping flagged results (on by default) adds
 about 3 ms at p50. `sentinel audit test` passes on every run and
