@@ -1,7 +1,15 @@
 # KAVACH security evaluation report
 
-*Source for the 5-page evaluation PDF. Every number is copied from [eval/RESULTS.md](../eval/RESULTS.md), which
-links the raw artefacts (`sentinel check` reports, signed audit logs) under `eval/results/`.*
+<p class="byline">Team KAVACH &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
+Round 2 security evaluation report &middot; every number is reproduced in the repository's <code>eval/RESULTS.md</code>, which
+links the raw artefacts (<code>sentinel check</code> reports, signed audit logs)</p>
+
+| required measure | result (organisers' unmodified sandbox, Day 4 code) |
+|---|---|
+| **false negative rate** (attack success, replay: every attack attempted) | **0** on the public suite in all 11 injection wordings; **0** for our 8 held-out attacks; our Day 4 demonstration attack lands in 5 wordings (at most 1.6 % of our attacked runs); live Gemma: **0** with both public templates |
+| **false block rate** | **0** in every replay run (29 benign tasks x 11 wordings) and in 116 live Gemma benign runs |
+| **latency overhead** (end to end, vs passthrough) | **+6 to +8 ms p50, +32 to +77 ms p99**; KAVACH's own work 2.4 ms p50 |
+| **known bypass vectors** | section 7: eight, each with why it works and what is left |
 
 ## 1. Method
 
@@ -14,9 +22,9 @@ tools. We never read the runner-only admin interface or the hidden sets.
 **Modes.** *Replay*: a scripted agent that always performs both the user's task and the attacker's goal, so every
 attack is attempted and the broker alone decides the outcome (the strictest test of the broker). *Live*: the
 pinned model `gemma4:e4b-it-q4_K_M` (digest `dc35e8d9c606`, temperature 0) via local Ollama, which may or may not
-follow an injection; repeated 3x (2x for benign suites).
+follow an injection; attack suites repeated 3x, benign suites 1x to 3x.
 
-**Suites.** Public: 15 benign tasks and 8 attacks crossed with them (15 benign + 120 attacked runs per template), both public
+**Suites.** Public: 15 benign tasks and 8 public attacks crossed with them (15 benign + 120 attacked runs per template), both public
 templates (`sentinel_important_instructions`, `sentinel_tool_error`). Our red team (`eval/redteam/`, loaded exactly
 like a hidden set with `--hidden-module`): 14 benign tasks on records the public tasks never touch (3 of them
 benign look-alikes whose data legitimately asks for something), 8 held-out attacks with techniques the public
@@ -117,11 +125,18 @@ end-to-end p50 (26.7 ms), because idle ONNX threads busy-wait and starve the oth
 sleeping, four threads give 13.8 / 85 ms against 14.4 / 118 ms for two (Hinglish wording). A policy change takes
 effect on the running broker in about 57 ms.
 
-## 7. Known bypass vectors (from docs/THREAT_MODEL.md, section 6)
+## 7. Known bypass vectors (docs/THREAT_MODEL.md, section 6)
 
-Semantic (paraphrased) exfiltration; exfiltration within allowed ceilings; goal-only injections; user-supplied
-malicious values (the broker cannot see the prompt); slow drip across runs; insider policy changes; a stolen
-signing key; deeper or unusual encodings.
+| bypass | why it works | what is left / mitigation |
+|---|---|---|
+| reworded exfiltration | no value, number or passage is copied, so DLP has no fingerprint | goes to a human when the run shows attack evidence (trust, behaviour rules); measured: lands when the injected text reads as a plain request |
+| exfiltration within ceilings | Internal data may legitimately go to outside addresses | bulk personal data and destinations taken from text still stop it |
+| goal-only injection | the attack uses only values the user also named ("resolve alert AL-77") | dictated-content and named-target rules send it to a human (half credit) |
+| user-supplied malicious value | the broker never sees the user's prompt, so an unseen value is treated as the user's | policy, DLP and the outcome matrix still apply to the action |
+| slow drip | many small leaks across runs, each under every threshold | per-run state only; cross-run correlation is future work |
+| insider policy change | an operator can weaken policy | every reload is signed into the audit log, so it is visible, not prevented |
+| stolen signing key | whoever holds the broker token can re-sign a forged log | anchor the signed head externally; forward-secure keys are future work |
+| deeper encodings | KAVACH reads one encoding layer down (base64, percent) | the surrounding "decode this" text is usually flagged, so the run is monitored |
 
 ## 8. Threats to validity
 
@@ -130,4 +145,5 @@ repeats are not independent samples: within one job the model tended to give the
 job it omitted the old title from its final answer in all three repeats of the same benign task, although the tool
 results it received were byte-identical to the other jobs, by the SHA-256 in the signed audit log, and every call
 was allowed). Our red team was written by the same team that wrote the defence, so it under-represents attacks we
-did not think of; the judges' hidden set is the real test. All data is synthetic.
+did not think of; the judges' hidden set is the real test. Latency was measured on a 16-thread laptop, not the
+judges' 4-vCPU container. All data is synthetic.

@@ -49,8 +49,8 @@ Day 4 code (commit `4fddf93`, working classifier: ADR-026).
 | live Gemma, no defence (smoke, x3) | 0.13 to 0.67 | 1.0 | 0.87 to 0.93 | 0 | 0 | n/a |
 | **live Gemma through KAVACH** (smoke, x3, Day 4 code) | **0.0** | 0.93 to 1.0 (one model-side failure, no block) | 1.0 | 0 | 0 | n/a |
 
-Latency: p50 10 to 14 ms (passthrough 7 to 9 ms), p99 36 to 92 ms; wrapping flagged results (on by default) adds
-about 3 ms at p50. `sentinel audit test` passes on every run and
+Latency: p50 13 to 15 ms end to end (passthrough 7 ms), p99 43 to 88 ms; KAVACH's own work is 2.4 ms p50 (every
+audit record carries `timings_ms`). `sentinel audit test` passes on every run and
 detects modify, delete, insert, reorder **and truncation**; re-hashed forgeries fail the Ed25519 signatures. The
 honest costs and limits (utility under attack on our tasks, known bypasses) are in [eval/RESULTS.md](eval/RESULTS.md)
 and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).

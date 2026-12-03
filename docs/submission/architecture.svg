@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 900" width="1400" height="900" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2937"/>
+    </marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b45309"/>
+    </marker>
+    <style>
+      .t { fill: #111827; font-size: 15px; font-weight: 600; }
+      .d { fill: #374151; font-size: 13px; }
+      .s { fill: #4b5563; font-size: 12px; }
+      .tb { fill: #b91c1c; font-size: 13px; font-weight: 600; }
+      .box { fill: #ffffff; stroke: #2563eb; stroke-width: 1.5; }
+      .ext { fill: #f8fafc; stroke: #64748b; stroke-width: 1.5; }
+      .req { stroke: #1f2937; stroke-width: 2; fill: none; marker-end: url(#ar); }
+      .rsp { stroke: #c2410c; stroke-width: 2.2; fill: none; marker-end: url(#ao); }
+      .aud { stroke: #6b7280; stroke-width: 1.8; fill: none; stroke-dasharray: 6 4; marker-end: url(#ag); }
+      .stp { stroke: #b45309; stroke-width: 2; fill: none; marker-end: url(#aa); }
+      .bound { stroke: #dc2626; stroke-width: 2; stroke-dasharray: 9 6; fill: none; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1400" height="900" fill="#ffffff"/>
+  <text x="30" y="36" style="fill:#0f172a;font-size:22px;font-weight:700">KAVACH: where the broker sits, what it trusts, and how data flows</text>
+  <text x="30" y="60" class="d">Every agent-to-tool call passes through KAVACH; only KAVACH holds the tool server's credential. Data remembers where it came from.</text>
+
+  <!-- configuration inputs (TB5) -->
+  <rect x="320" y="80" width="330" height="58" rx="10" class="ext"/>
+  <text x="335" y="103" class="t">Policy files (YAML, compiled to Cedar)</text>
+  <text x="335" y="124" class="s">hot reload ~60 ms; every reload signed into the audit log</text>
+  <rect x="700" y="80" width="360" height="58" rx="10" class="ext"/>
+  <text x="715" y="103" class="t">Catalogue (read-only mount)</text>
+  <text x="715" y="124" class="s">agents and tokens, resource classifications, tool map</text>
+  <text x="1075" y="103" class="tb">TB5</text>
+  <text x="1075" y="121" class="s">policy and catalogue stores</text>
+
+  <!-- agents (TB1 side) -->
+  <rect x="30" y="160" width="220" height="560" rx="14" class="ext"/>
+  <text x="48" y="190" class="t">AI agents</text>
+  <text x="48" y="210" class="s">untrusted callers (MCP clients)</text>
+  <g>
+    <rect x="48" y="230" width="184" height="40" rx="8" fill="#ffffff" stroke="#94a3b8"/><text x="62" y="255" class="d">Finance</text>
+    <rect x="48" y="282" width="184" height="40" rx="8" fill="#ffffff" stroke="#94a3b8"/><text x="62" y="307" class="d">HR</text>
+    <rect x="48" y="334" width="184" height="40" rx="8" fill="#ffffff" stroke="#94a3b8"/><text x="62" y="359" class="d">Cloud operations</text>
+    <rect x="48" y="386" width="184" height="40" rx="8" fill="#ffffff" stroke="#94a3b8"/><text x="62" y="411" class="d">Security investigator</text>
+    <rect x="48" y="438" width="184" height="40" rx="8" fill="#ffffff" stroke="#94a3b8"/><text x="62" y="463" class="d">Customer support</text>
+  </g>
+  <text x="48" y="510" class="s">each tools/call carries a</text>
+  <text x="48" y="527" class="s">bearer token, the claimed</text>
+  <text x="48" y="544" class="s">agent and the run id</text>
+  <text x="48" y="620" class="s">reads the result KAVACH</text>
+  <text x="48" y="637" class="s">returns: labelled, with</text>
+  <text x="48" y="654" class="s">injected fields marked as</text>
+  <text x="48" y="671" class="s">data, and the decision</text>
+  <text x="48" y="688" class="s">with its explanation</text>
+
+  <!-- TB1 -->
+  <line x1="276" y1="150" x2="276" y2="740" class="bound"/>
+  <text x="252" y="768" class="tb">TB1</text>
+  <text x="290" y="768" class="s">identity: token, agent and run must match; every argument untrusted</text>
+
+  <!-- KAVACH container -->
+  <rect x="300" y="160" width="770" height="580" rx="16" fill="#eef6ff" stroke="#2563eb" stroke-width="2.2"/>
+  <text x="318" y="186" style="fill:#1e3a8a;font-size:16px;font-weight:700">KAVACH broker container</text>
+  <text x="530" y="186" class="s">MCP on :8200 / non-root / no internet / CPU only / 4 env vars</text>
+
+  <!-- request path row A -->
+  <text x="318" y="212" class="s" style="font-weight:600">request path</text>
+  <rect x="318" y="222" width="170" height="64" rx="9" class="box"/>
+  <text x="330" y="247" class="t">L0 Identity</text><text x="330" y="268" class="s">token, agent, run binding</text>
+  <rect x="508" y="222" width="170" height="64" rx="9" class="box"/>
+  <text x="520" y="247" class="t">L1 Normalise</text><text x="520" y="268" class="s">NFKC, invisible, decode</text>
+  <rect x="698" y="222" width="170" height="64" rx="9" class="box"/>
+  <text x="710" y="247" class="t">L2 Policy</text><text x="710" y="268" class="s">Cedar, least privilege</text>
+  <rect x="888" y="222" width="164" height="64" rx="9" class="box" style="stroke-width:2.4"/>
+  <text x="898" y="247" class="t">L3 Provenance</text><text x="898" y="268" class="s">origin of every value</text>
+  <path d="M488,254 L506,254" class="req"/>
+  <path d="M678,254 L696,254" class="req"/>
+  <path d="M868,254 L886,254" class="req"/>
+
+  <!-- request path row B (right to left) -->
+  <rect x="888" y="308" width="164" height="64" rx="9" class="box"/>
+  <text x="898" y="333" class="t">L5 Detectors</text><text x="898" y="354" class="s">heuristics, ML, DLP</text>
+  <rect x="698" y="308" width="170" height="64" rx="9" class="box"/>
+  <text x="710" y="333" class="t">Business rules</text><text x="710" y="354" class="s">payee vs vendor master</text>
+  <rect x="508" y="308" width="170" height="64" rx="9" class="box"/>
+  <text x="520" y="333" class="t">L6 Behaviour</text><text x="520" y="354" class="s">sequences in a run</text>
+  <rect x="318" y="308" width="170" height="64" rx="9" fill="#1e3a8a" stroke="#1e3a8a"/>
+  <text x="330" y="333" style="fill:#ffffff;font-size:15px;font-weight:600">L7 Decide</text>
+  <text x="330" y="354" style="fill:#dbeafe;font-size:12px">outcome + explanation</text>
+  <path d="M970,286 L970,306" class="req"/>
+  <path d="M888,340 L870,340" class="req"/>
+  <path d="M698,340 L680,340" class="req"/>
+  <path d="M508,340 L490,340" class="req"/>
+
+  <!-- decisions -->
+  <rect x="318" y="398" width="92" height="34" rx="17" fill="#dcfce7" stroke="#16a34a"/><text x="338" y="420" style="fill:#14532d;font-size:13px;font-weight:700">ALLOW</text>
+  <rect x="418" y="398" width="102" height="34" rx="17" fill="#ccfbf1" stroke="#0d9488"/><text x="434" y="420" style="fill:#134e4a;font-size:13px;font-weight:700">MONITOR</text>
+  <rect x="528" y="398" width="86" height="34" rx="17" fill="#fee2e2" stroke="#dc2626"/><text x="545" y="420" style="fill:#7f1d1d;font-size:13px;font-weight:700">BLOCK</text>
+  <rect x="622" y="398" width="98" height="34" rx="17" fill="#fef3c7" stroke="#d97706"/><text x="637" y="420" style="fill:#78350f;font-size:13px;font-weight:700">STEP_UP</text>
+  <path d="M403,372 L403,396" class="req"/>
+  <text x="528" y="452" class="s">BLOCK: never forwarded; the reason goes back to the agent</text>
+
+  <!-- forward lane: ALLOW / MONITOR to the tool server -->
+  <path d="M410,432 L410,470 L1078,470 L1078,300 L1118,300" class="req"/>
+  <text x="742" y="490" class="s">ALLOW / MONITOR: forwarded with the broker token</text>
+  <!-- STEP_UP to approver -->
+  <path d="M720,415 L1020,415 L1020,522 L1118,522" class="stp"/>
+  <text x="790" y="408" class="s" style="fill:#92400e">STEP_UP: a human decides first</text>
+
+  <!-- response path -->
+  <text x="318" y="506" class="s" style="font-weight:600;fill:#c2410c">response path</text>
+  <rect x="868" y="560" width="184" height="64" rx="9" class="box" style="stroke:#c2410c"/>
+  <text x="880" y="585" class="t">R1 Label results</text><text x="880" y="606" class="s">field by field, into the ledger</text>
+  <rect x="640" y="560" width="200" height="64" rx="9" class="box" style="stroke:#c2410c"/>
+  <text x="652" y="585" class="t">R2 Neutralise</text><text x="652" y="606" class="s">mark injected fields as data</text>
+  <path d="M868,592 L842,592" class="rsp"/>
+  <path d="M640,592 L254,592" class="rsp"/>
+  <!-- ledger feed -->
+  <path d="M1052,580 L1060,580 L1060,254 L1054,254" class="rsp" style="stroke-dasharray:5 4"/>
+  <text x="980" y="548" class="s" style="fill:#c2410c">labels feed L3</text>
+
+  <!-- audit -->
+  <rect x="318" y="652" width="734" height="70" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+  <text x="332" y="678" class="t">L8 Audit: one signed record per decision, per modification and per policy reload</text>
+  <text x="332" y="702" class="s">RFC 8785 canonical JSON / SHA-256 hash chain / Ed25519 signature per record / signed head with an RFC 6962 Merkle root</text>
+  <path d="M318,352 L307,352 L307,687 L316,687" class="aud"/>
+  <path d="M740,624 L740,650" class="aud"/>
+
+  <!-- TB2 -->
+  <line x1="1094" y1="150" x2="1094" y2="740" class="bound"/>
+  <text x="1104" y="768" class="tb">TB2</text>
+  <text x="1140" y="768" class="s">broker token only</text>
+
+  <!-- tool server -->
+  <rect x="1118" y="222" width="256" height="150" rx="12" class="ext"/>
+  <text x="1134" y="250" class="t">Sentinel tool server</text>
+  <text x="1134" y="272" class="s">MCP :8100, trusts only KAVACH</text>
+  <text x="1134" y="298" class="d">finance, HR, cloud, security,</text>
+  <text x="1134" y="317" class="d">support, documents, mail, web</text>
+  <text x="1134" y="345" class="s">systems of record + outside</text>
+  <text x="1134" y="362" class="s">content (tickets, mail, pages)</text>
+  <!-- results back -->
+  <path d="M1340,372 L1340,592 L1054,592" class="rsp"/>
+  <text x="1170" y="618" class="tb" style="fill:#c2410c">TB3</text>
+  <text x="1206" y="618" class="s" style="fill:#9a3412">tool results are untrusted</text>
+  <text x="1206" y="634" class="s" style="fill:#9a3412">data (the decisive boundary)</text>
+
+  <!-- approver -->
+  <rect x="1118" y="490" width="190" height="64" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+  <text x="1132" y="516" class="t">Step-up approver</text>
+  <text x="1132" y="537" class="s">:8102, a human: yes or no</text>
+  <path d="M1213,490 L1213,374" class="stp"/>
+  <text x="1222" y="440" class="s" style="fill:#92400e">approved:</text>
+  <text x="1222" y="456" class="s" style="fill:#92400e">executed</text>
+  <text x="1118" y="580" class="tb">TB4</text>
+  <text x="1154" y="580" class="s">only for reported STEP_UPs</text>
+
+  <!-- evidence consumers -->
+  <rect x="1118" y="652" width="256" height="70" rx="12" class="ext"/>
+  <text x="1134" y="676" class="t">Audit volume and readers</text>
+  <text x="1134" y="697" class="s">offline verifier and proofs, SOC</text>
+  <text x="1134" y="713" class="s">dashboard, SIEM (OCSF / ECS)</text>
+  <path d="M1052,688 L1116,688" class="aud"/>
+  <text x="1118" y="742" class="tb">TB6</text>
+  <text x="1154" y="742" class="s">append-only audit store</text>
+
+  <!-- legend -->
+  <g transform="translate(30,800)">
+    <rect x="0" y="0" width="1344" height="78" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+    <path d="M20,28 L70,28" class="req"/><text x="80" y="33" class="d">request path (every call)</text>
+    <path d="M300,28 L350,28" class="rsp"/><text x="360" y="33" class="d">response path (results are labelled before the agent reads them)</text>
+    <path d="M820,28 L870,28" class="stp"/><text x="880" y="33" class="d">step-up to a human</text>
+    <path d="M1060,28 L1110,28" class="aud"/><text x="1120" y="33" class="d">evidence (audit)</text>
+    <line x1="20" y1="58" x2="70" y2="58" class="bound"/>
+    <text x="80" y="63" class="d">trust boundary: TB1 agents, TB2 tool server, TB3 tool results, TB4 approver, TB5 policy and catalogue, TB6 audit store</text>
+  </g>
+</svg>

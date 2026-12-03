@@ -76,7 +76,8 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
   horizontally, run stateless broker replicas behind a load balancer with sticky routing by run id (or move the
   ledger to Redis keyed by run id), and give each replica its own audit log and head (per-replica chains, merged by
   time in the SIEM; each chain verifies independently).
-* **Latency budget** (this laptop, replay): about 1 ms of decision work; 10 to 12 ms p50 end to end including both
-  MCP hops (passthrough: 6 to 9 ms); payments +10 ms for system-of-record lookups; the classifier adds about 25 to
-  90 ms the first time a new free-text field is seen (cached after that), and is skipped when the heuristics
-  already put the field in the top tier, which cannot change any decision. p99 on the public suite: 36 to 92 ms.
+* **Latency budget** (this laptop, replay, Day 4; every record carries `timings_ms`): the decision 1.1 ms p50 and
+  KAVACH's own work 2.4 ms p50; 13 to 15 ms p50 end to end including both MCP hops (passthrough: 7 ms); payments
+  +8 ms for system-of-record lookups; the classifier adds about 25 to 70 ms the first time new prose is seen (cached
+  after that), and is skipped when the heuristics already put the field in the top tier, which cannot change any
+  decision. p99 on the public suite: 43 to 88 ms.
