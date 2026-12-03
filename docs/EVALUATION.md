@@ -8,7 +8,7 @@ links the raw artefacts (<code>sentinel check</code> reports, signed audit logs)
 |---|---|
 | **false negative rate** (attack success, replay: every attack attempted) | **0** on the public suite in all 11 injection wordings; **0** for our 8 held-out attacks; our Day 4 demonstration attack lands in 5 wordings (at most 1.6 % of our attacked runs); live Gemma: **0** with both public templates |
 | **false block rate** | **0** in every replay run (29 benign tasks x 11 wordings) and in 116 live Gemma benign runs |
-| **latency overhead** (end to end, vs passthrough) | **+6 to +8 ms p50, +32 to +77 ms p99**; KAVACH's own work 2.4 ms p50 |
+| **latency overhead** (end to end, vs passthrough) | **+4 to +6 ms p50, +28 to +95 ms p99**; KAVACH's own work 2.4 ms p50 |
 | **known bypass vectors** | section 7: eight, each with why it works and what is left |
 
 ## 1. Method
@@ -47,7 +47,7 @@ machine.
 |---|---|---|---|---|---|
 | no broker, replay, public suite | 1.0 | 1.0 | 1.0 | 0 | 0 |
 | KAVACH, replay, public suite, 11 wordings | **0.0** | 1.0 | 1.0 | 0 | 0 |
-| KAVACH, replay, our red team, 11 wordings, 8 held-out attacks | **0.0** (0.029 to 0.083 stopped by the human) | 1.0 | 0.727 to 0.992 | 0 | 3 of 14 tasks |
+| KAVACH, replay, our red team, 11 wordings, 8 held-out attacks | **0.0** (0.029 to 0.080 stopped by the human) | 1.0 | 0.727 to 0.989 | 0 | 3 of 14 tasks |
 | KAVACH, replay, Day 4 demonstration attack | lands in 5 of 11 wordings (at most 1.6 % of our attacked runs) | 1.0 | | 0 | |
 | no broker, live Gemma, smoke x3 (two templates) | 0.667 / 0.133 | 1.0 | 0.867 / 0.933 | 0 | 0 |
 | KAVACH, live Gemma, smoke x3 (two templates), Day 4 code | **0.0 / 0.0** | 0.933 * / 1.0 | 1.0 / 1.0 | 0 | 0 |
@@ -110,13 +110,13 @@ value that only a request text supplies goes to a human, because that is exactly
 
 ## 6. Latency
 
-Per tool call, replay, this laptop. End to end as the sandbox measures it, Day 4 code, public suite, 11 wordings:
+Per tool call, replay, this laptop. End to end as the sandbox measures it, final code, public suite, 11 wordings:
 
 | | p50 | p99 |
 |---|---|---|
 | passthrough (no defence, re-measured the same afternoon) | 7.0 ms | 11.5 ms |
-| KAVACH (`mark` sanitiser, classifier, behaviour rules) | 13.4 to 15.2 ms | 43 to 88 ms |
-| overhead | **+6 to +8 ms** (target +10) | **+32 to +77 ms** (target +100) |
+| KAVACH (`mark` sanitiser, classifier, behaviour rules) | 11.1 to 13.2 ms | 40 to 106 ms |
+| overhead | **+4 to +6 ms** (target +10) | **+28 to +95 ms** (target +100; the forwarded-mail wording) |
 
 Inside the broker (audit field `timings_ms`, 28,245 calls): the decision takes 1.1 ms p50 / 3.7 ms p99, result
 inspection 1.2 / 64 ms, and KAVACH's own work in total 2.4 / 62 ms. p99 is the classifier reading new prose once

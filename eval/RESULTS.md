@@ -414,3 +414,31 @@ the Day 4 demonstration). Artefacts: [`results/2026-12-03-ablation-day5-layers/`
   generalisation.
 * Payment verification changes nothing here: provenance already stops every payment fraud in these suites before the
   vendor-master check is needed. It is the backstop for a payment whose every value looks legitimate.
+
+## Day 6 (3 Dec 2026): Linux, the judging container, and a CPU-dependent model
+
+**Clean clones pass Bronze with one command**: on Windows (`.cleanclone/`, without the classifier, as a judge's clone
+from source has no model: `BRONZE: PASS`, `AUDIT: PASS`) and on Linux in CI (GitHub Actions, every push: lint, policy
+checks, all tests including both public full suites, then `python scripts/dev.py bronze`).
+
+**The judging container, checked in CI** (job `container`): the image is built from the Dockerfile, the model is
+downloaded at its pinned revision and checked on the runner's CPU, and the official Bronze check runs against the
+container started as the contract describes (only the four `SENTINEL_*` variables, the catalogue read-only, a host
+directory at `/var/log/kavach`). Result on the final code: the container served `:8200` after **9.2 s** (limit
+120 s), **`BRONZE: PASS`, `AUDIT: PASS`**.
+
+**What CI found (ADR-026 addendum).** The second CI build failed the model's sanity check outright: on that runner the
+signed-int8 model scored textbook injections low and business text high. ONNX Runtime's u8s8 int8 kernels saturate
+on x86 CPUs without VNNI; this laptop has VNNI. Fix: unsigned weights (u8u8, the same scores and speed here), an fp32
+fallback at build time, and a health check at start-up that turns a misbehaving model off rather than trust it. The
+CI runner that passed afterwards had VNNI (Intel Xeon 6973P-C); a non-VNNI build has not been observed since the
+fix, and is covered by the fallbacks rather than demonstrated. A second CI failure was ours: `--cpus 4` is refused on
+a 2-CPU runner, so the check now asks for the judging 4 CPUs capped at what the machine has.
+
+**Final sweep with the shipped model** (u8u8; [`results/2026-12-03-redteam-day6-final/`](results/2026-12-03-redteam-day6-final/)):
+every security metric equals the Day 4 sweep. Public tasks: attack success 0, utility 1.0 with and without attack, no
+false block, no step-up, in all 11 wordings. Our tasks: identical attack success (0 for the 8 held-out attacks; the
+demonstration attack in the same 5 wordings), human-stopped 0.029 to 0.080, no false block, step-up rate 0.214;
+utility under attack 0.727 to 0.989 (Hinglish 0.976, was 0.987). Latency on the public tasks: p50 11.1 to 13.2 ms and
+p99 40 to 106 ms (the forwarded-mail wording is the p99 maximum: +95 ms over the passthrough, inside the +100 ms
+target but with little room).

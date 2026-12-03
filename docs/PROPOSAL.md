@@ -149,8 +149,8 @@ and Elastic ECS.
 | KAVACH, a reworded-exfiltration attack we wrote to probe our limits | lands in 5 of 11 wordings (at most 1.6 % of runs) | 100 % | 0 | n/a |
 | live Gemma (smoke, x3): no broker / through KAVACH | 13 to 67 % / **0 %** | 100 % / 93 to 100 % * | 0 / 0 | n/a |
 
-\* one live run failed without any block: the model claimed an update it never made. Latency: 13 to 15 ms p50
-(passthrough 7 ms) and 43 to 88 ms p99; KAVACH's own work is 2.4 ms p50. Costs we report: on our own tasks the
+\* one live run failed without any block: the model claimed an update it never made. Latency: 11 to 13 ms p50
+(passthrough 7 ms) and 40 to 106 ms p99; KAVACH's own work is 2.4 ms p50. Costs we report: on our own tasks the
 user's task fails in up to 27 % of attacked runs, because a legitimate value that injected text quotes is blocked
 with the attack.
 

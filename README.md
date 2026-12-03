@@ -43,7 +43,7 @@ directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise 
 ## Results so far
 
 Replay mode unless noted, measured with the organisers' unmodified sandbox ([eval/RESULTS.md](eval/RESULTS.md)),
-Day 4 code (commit `4fddf93`, working classifier: ADR-026).
+final code (Day 6; the Linux and container checks run in CI on every push).
 
 | | attack success | benign utility | utility under attack | false blocks | step-ups on benign work | Bronze |
 |---|---|---|---|---|---|---|
@@ -54,7 +54,7 @@ Day 4 code (commit `4fddf93`, working classifier: ADR-026).
 | live Gemma, no defence (smoke, x3) | 0.13 to 0.67 | 1.0 | 0.87 to 0.93 | 0 | 0 | n/a |
 | **live Gemma through KAVACH** (smoke, x3, Day 4 code) | **0.0** | 0.93 to 1.0 (one model-side failure, no block) | 1.0 | 0 | 0 | n/a |
 
-Latency: p50 13 to 15 ms end to end (passthrough 7 ms), p99 43 to 88 ms; KAVACH's own work is 2.4 ms p50 (every
+Latency: p50 11 to 13 ms end to end (passthrough 7 ms), p99 40 to 106 ms; KAVACH's own work is 2.4 ms p50 (every
 audit record carries `timings_ms`). `sentinel audit test` passes on every run and
 detects modify, delete, insert, reorder **and truncation**; re-hashed forgeries fail the Ed25519 signatures. The
 honest costs and limits (utility under attack on our tasks, known bypasses) are in [eval/RESULTS.md](eval/RESULTS.md)

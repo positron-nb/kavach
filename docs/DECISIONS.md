@@ -364,7 +364,10 @@ Runtime's kernels on x86 CPUs without VNNI, a documented limitation; the laptop 
 judges' CPU is unknown, so: weights are now unsigned (u8u8: the same scores and speed here, 1.0 / 0.0 on the check);
 the build ships the fp32 model if the int8 one fails the check on the build machine; and the broker runs the
 same health check at start-up and falls back to heuristics only, loudly, if the model misbehaves on the CPU it
-runs on. A broken signal is worse than none. The CI log prints the runner's CPU and VNNI flag.
+runs on. A broken signal is worse than none. The CI log prints the runner's CPU and VNNI flag. After the fix, CI
+on a VNNI runner (Intel Xeon 6973P-C): check passed, container Bronze passed; a non-VNNI runner has not come up
+again, so that path is covered by the fallbacks rather than demonstrated. The final sweep with the u8u8 model
+matches the Day 4 sweep on every security metric.
 **Consequences.** The classifier is now what the documents claimed: a working, bounded signal. All Day 3
 numbers were measured with the degraded model (most visibly the classifier ablation row and the Hinglish
 results); eval/RESULTS.md marks them as such, and the Day 4 sweep re-measures every wording with the working
