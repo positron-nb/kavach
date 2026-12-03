@@ -18,6 +18,7 @@ Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12. The organisers' 
 unmodified in `sentinel-sandbox/` (`python scripts/verify_sandbox.py` proves it).
 
 ```bash
+git clone https://github.com/positron-nb/kavach && cd kavach
 make bronze                    # Linux / macOS / WSL
 python scripts/dev.py bronze   # any OS, including Windows
 ```

@@ -1,8 +1,8 @@
 # KAVACH: a provenance-aware Zero Trust broker for MCP agents
 
 <p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
-Round 1 technical proposal &middot; open source (Apache-2.0); every number is reproduced in the repository's
-<code>eval/RESULTS.md</code> with its raw artefacts</p>
+Round 1 technical proposal &middot; open source (Apache-2.0) at <code>github.com/positron-nb/kavach</code>; every
+number is reproduced in its <code>eval/RESULTS.md</code> with the raw artefacts</p>
 
 ## 1. The idea
 

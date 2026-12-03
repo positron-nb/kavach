@@ -7,13 +7,15 @@ with `python scripts/build_docs.py` after any change to its source; it checks A4
 
 | item | rule | file | status |
 |---|---|---|---|
-| Technical proposal | max 5 A4 pages, font at least 11 pt; threat model, policy model, architecture, chosen framework, detection, decision logic, novelty; credit open-source components | `KAVACH_Technical_Proposal.pdf` (4 pages, 11 pt) | ready; add team names to the byline in `docs/PROPOSAL.md` |
+| Technical proposal | max 5 A4 pages, font at least 11 pt; threat model, policy model, architecture, chosen framework, detection, decision logic, novelty; credit open-source components | `KAVACH_Technical_Proposal.pdf` (4 pages, 11 pt) | ready (Team StarDust); add member details to the byline in `docs/PROPOSAL.md` if wanted |
 | Architecture diagram | position in the pipeline, trust boundaries, data flows | `KAVACH_Architecture_Diagram.pdf`, `architecture.png` | ready |
 | Bronze milestone | repository passing `sentinel check --suite bronze`; the command output ending in `BRONZE: PASS`, its commit, the blocks in the audit log; judges reproduce from the README | `KAVACH_Bronze_Milestone_Evidence.pdf` + `bronze/` (signed log, transcripts) | regenerate at the submitted commit: `python scripts/bronze_evidence.py` |
 | Demonstration video | 3 to 5 minutes, introduce the team, show the Bronze block in action | script: `docs/VIDEO_SCRIPT.md` (Round 1) | to record |
 | Supplementary material (optional) | everything extra in one organised master PDF | `KAVACH_Supplementary_Materials.pdf` (threat model, architecture, fail modes) | ready |
 
 ## Portal and repository
+
+Repository: https://github.com/positron-nb/kavach (private; created on Day 6).
 
 * Name the commit SHA or tag to be judged (rule 10: the repository at that commit is final). Plan: tag
   `v1.0-submission` after the clean-clone reproduction on Linux.
@@ -23,10 +25,11 @@ with `python scripts/build_docs.py` after any change to its source; it checks A4
 
 ## Needed from the team
 
-* Team members' names (proposal byline, README, video title card).
-* The GitHub repository (and its URL in the proposal byline and README if you want it printed).
-* Docker on a Linux machine (or WSL) for the container check: `scripts/repro_linux.sh` does the clean clone, Bronze
-  from source, the image build and Bronze against the container.
+* Member details (names, institutes) for the video title card and, if wanted, the proposal byline.
+* Organisers' read access to the private repository: their account name is on the portal
+  (`gh api -X PUT repos/positron-nb/kavach/collaborators/<their-account> -f permission=pull`).
+* The container check runs in CI on every push (GitHub's runners have Docker; job `container`). Locally,
+  `scripts/repro_linux.sh` does the same on any Linux machine with Docker.
 * Record the video from `docs/VIDEO_SCRIPT.md`; every member must be able to explain the code (rule 4).
 
 ## Round 2 (later)
