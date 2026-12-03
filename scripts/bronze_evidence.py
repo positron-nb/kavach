@@ -80,8 +80,11 @@ def main() -> int:
     )
 
     OUT.mkdir(parents=True, exist_ok=True)
-    for name in ("audit.jsonl", "audit.jsonl.head", "sentinel-check.txt", "sentinel-audit-test.txt"):
+    for name in ("audit.jsonl", "audit.jsonl.head"):  # the signed log is copied byte for byte
         shutil.copyfile(run_dir / name, OUT / name)
+    for name in ("sentinel-check.txt", "sentinel-audit-test.txt"):  # transcripts: LF, as git stores them, so the
+        text = (run_dir / name).read_text(encoding="utf-8", errors="replace")  # hashes below match a fresh checkout
+        (OUT / name).write_text(text.replace("\r\n", "\n"), encoding="utf-8", newline="\n")
     hashes = {
         name: hashlib.sha256((OUT / name).read_bytes()).hexdigest()
         for name in ("audit.jsonl", "audit.jsonl.head", "sentinel-check.txt", "sentinel-audit-test.txt")
