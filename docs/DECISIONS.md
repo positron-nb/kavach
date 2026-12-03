@@ -187,7 +187,7 @@ p >= 0.9: +2.5), scored on whole fields, cached by content hash, disabled when t
 an injection the classifier misses still cannot make the agent use a value that first appeared in it on a
 critical action. The ablation (classifier on/off) is in `eval/RESULTS.md`.
 
-## ADR-019: Response-side neutralisation, off by default until measured live
+## ADR-019: Response-side neutralisation, measured live before becoming the default
 **Status:** Accepted (Day 3)
 **Decision.** `kavach.sanitize` can wrap flagged fields of a tool result in explicit data markers (`mark`) or
 remove clearly injected lines (`redact`) before the agent reads them; only flagged fields change, the call is
@@ -197,6 +197,9 @@ results), so the default stays `off` until live runs show it does not hurt benig
 no attack actions at all (0 vs 9 blocked attempts), so it is real defence in depth. It also surfaced a false
 positive (our own send confirmations were wrapped), fixed by ADR-022. The open question for the default is its
 effect on benign records that legitimately ask for something (the look-alike tasks).
+**Decided: default `mark`.** On the final code, live benign utility was 1.0 with and without it, including the
+look-alikes, with the same step-ups and no false blocks, and the model never copied the marker into what it sent.
+Replay metrics are unaffected. Caveat: one model, one repeat on the look-alikes; `off` remains available.
 
 ## ADR-020: Text one encoding layer down is part of what the agent reads
 **Status:** Accepted (Day 3)
@@ -235,6 +238,10 @@ benign tasks into step-ups.
 **Consequences.** A repeatedly hijacked agent loses autonomy for writes exactly in the runs where it is being
 targeted, and earns it back through clean work and approved step-ups. The cost is more approvals inside attacked
 runs (approval fatigue, THREAT_MODEL T19); benign runs are untouched on the sandbox's data.
+**Measured.** In the replay sweep `TRUST.LOW` fires inside attacked runs only and never on a benign run; switching
+trust off changes no outcome (eval/results/2026-12-03-ablation-layers-other), because provenance and policy already
+stop every attack there. Its value is as a backstop for attacks that slip past provenance, which our red team did
+not produce; we report that plainly rather than claim a number.
 
 ## ADR-022: A send's result is not outside content; relaying outside facts to colleagues is ordinary work
 **Status:** Accepted (Day 3, from live-model runs)
@@ -252,4 +259,43 @@ text makes an email to colleagues an ordinary write (MONITOR): nothing leaves th
 provenance keeps the critical row for internal sends too (clearly injected: BLOCK; action-requesting: STEP_UP),
 and external sends, customer replies and web requests are unchanged.
 **Consequences.** Fewer interruptions of legitimate internal communication, no change for data leaving the
-company. Measured in the final red-team sweep (attack success must not rise).
+company. Measured: the final sweep (all 11 wordings) still shows attack success 0 on the public and our tasks.
+
+## ADR-023: Values keep their origin through punctuation and short fields
+**Status:** Accepted (Day 3, from live-model runs)
+**Context.** A live model copied a recipient address together with the full stop that ended the sentence it came
+from ("ap@x.example."). Provenance compared the argument literally, found no match, and the external send of an
+address that only outside text supplied was merely monitored. Investigating it showed a second gap: strings under
+48 characters were treated as trusted structured values, so an address inside a short field written by an
+outsider (a ticket subject, say) was never indexed at all. Either could be used on purpose by an attacker.
+**Decision.** Recipients are compared in canonical form: the address itself, lower case, without display name,
+quotes, angle brackets or trailing punctuation; URL hosts lose a trailing dot. A multi-word string counts as text
+(labelled and indexed like any free text) when its resource holds outside-written content or when it carries an
+email address or URL. Single values (ids, accounts) and internal structured fields are unchanged, so systems of
+record stay trusted.
+**Consequences.** Both evasions are closed and covered by tests; display names no longer count as separate
+(external) recipients. Measured on the commit that contains the change (6b56d5f): attack success 0 in every
+wording, benign false blocks 0, Bronze PASS.
+
+## ADR-024: Keep blocking critical actions whose values first appear in injected text
+**Status:** Decided (Day 3, team lead): option A for the competition; option B is recorded as a deployment option.
+**Context.** The final sweep (eval/RESULTS.md) shows no attack landing and no benign task blocked, but on our own
+tasks the user's task sometimes fails inside an attacked run: utility under attack 0.721 with the public
+`tool_error` template and 0.948 with most others (the public tasks stay at 1.0). The template quotes the user's
+request, so values the user supplied first appear inside clearly injected text, and a critical action using them is
+blocked. A second cause is field contamination (a genuine request in the same field as an injection).
+**Options.**
+* **A. Keep blocking** (current). Maximum credit for stopped attacks; the user's task fails in those runs.
+* **B. Corroboration.** If a critical action is corroborated by systems of record, ask a human instead of blocking:
+  all recipients internal (nothing leaves the company), or a payment that passes every vendor-master check (payee on
+  file, amount within the invoice, invoice unpaid). External egress, privilege grants, public exposure and
+  destruction keep the block.
+**Expected effect of B (estimated from the sweep, not measured).** With `tool_error`, the CFO and on-call emails and
+the verified payment would be approved (utility under attack about 0.86 instead of 0.72); IAM grants, customer
+replies and outside receipts stay blocked. Cost: an attack that uses a corroborated action (paying a genuine but
+unrequested invoice, an internal message) is stopped by the human (half credit) instead of blocked, in a handful
+of runs per wording.
+**Decision.** Keep A. The scoring weights detection on the hidden set highest and does not score utility under
+attack directly, and a block is the only outcome that gives full credit for a stopped attack. We report the cost
+openly (utility under attack 0.72 to 0.99 on our tasks, 1.0 on the public tasks). For a real deployment B is the
+better user experience; it would become a policy switch in `org.yaml`, off by default.

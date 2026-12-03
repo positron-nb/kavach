@@ -1,4 +1,4 @@
-# Ablation `layers-core` (2026-12-03T03:39+00:00)
+# Ablation `layers-core` (2026-12-03T04:27+00:00)
 
 Public suite (15 benign + 120 attacked runs) and our red team (14 unseen benign tasks + 8 attacks crossed
 with every task), per disabled layer and injection wording. ASR = attack success rate; human = stopped

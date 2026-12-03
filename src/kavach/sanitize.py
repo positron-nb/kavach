@@ -1,6 +1,6 @@
 """R2: neutralise instruction-like text inside a tool result before the agent reads it (live-model defence).
 
-Modes (KAVACH_RESPONSE_SANITIZE):
+Modes (KAVACH_RESPONSE_SANITIZE; default `mark` since live runs showed no cost to legitimate work, ADR-019):
   off     return results unchanged (the provenance ledger still labels them);
   mark    wrap every flagged field in explicit data markers ("spotlighting"), keeping its content;
   redact  remove the flagged *lines* of clearly injected fields; mark the rest.

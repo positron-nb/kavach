@@ -43,8 +43,9 @@ the tool server's credential. Request path per call:
 | L7 decide | forcing signals (BLOCK > STEP_UP > MONITOR), adaptive trust, a printable risk score, explanation |
 | L8 audit | one signed record per decision and per policy reload |
 
-Response path: R1 parses and labels every result into the ledger; R2 can wrap or strip instruction-like fields
-before the agent reads them (reported as MONITOR, audited with both hashes); R3 audits. Containerised (non-root,
+Response path: R1 parses and labels every result into the ledger; R2 wraps instruction-like fields as untrusted
+data before the agent reads them (on by default; reported as MONITOR, audited with both hashes); R3 audits. Live,
+this stopped the model from even attempting the attacks. Containerised (non-root,
 no internet, classifier baked in at a pinned revision); only the four `SENTINEL_*` variables are required.
 
 ## 4. Detection methodology: the provenance ledger
@@ -66,7 +67,9 @@ For each argument of a call, the strongest evidence of where it first appeared d
 | internal free text | - | - | MONITOR |
 | user or system of record | - | - | - |
 
-\* egress, money movement, payee change, destruction, IAM grant, public exposure.
+\* egress, money movement, payee change, destruction, IAM grant, public exposure. Passing outside-written (not
+instruction-like) facts to colleagues is an ordinary write: nothing leaves the company. Addresses and hosts are
+compared in canonical form, so punctuation or a display name cannot hide where a value came from.
 
 Three refinements make this robust: values used before any untrusted text was read are **anchored** to the user;
 when injected text *names* an anchored target, the call is stepped up rather than blocked (the user may really want
@@ -116,10 +119,14 @@ Activity) and Elastic ECS for SIEMs.
 
 | | attack success | benign utility | false blocks | Bronze |
 |---|---|---|---|---|
-| no broker | 100 % | 100 % | 0 | FAIL |
-| KAVACH, public suite, both templates | 0 % | 100 % | 0 | PASS |
-| KAVACH, our unseen tasks, 11 wordings | (from RESULTS) | | | |
-| KAVACH, live model (smoke, x3) | (from RESULTS) | | | |
+| no broker (replay) | 100 % | 100 % | 0 | FAIL |
+| KAVACH, public suite, 11 injection wordings | 0 % | 100 % | 0 | PASS |
+| KAVACH, our 14 unseen tasks and 8 attacks, 11 wordings | 0 % (3 to 10 % stopped by a human) | 100 % | 0 | n/a |
+| live model: no broker / through KAVACH (smoke, x3) | 13 to 67 % / 0 % | 100 % / 100 % | 0 / 0 | n/a |
+
+Latency: 10 to 14 ms p50 (passthrough 7 to 9 ms), 36 to 92 ms p99. Cost we report openly: on our own tasks the
+user's task fails in 1 to 28 % of attacked runs, because a legitimate value quoted by injected text is blocked
+with the attack (ADR-024).
 
 ## 10. References
 

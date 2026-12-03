@@ -52,7 +52,7 @@ flowchart LR
 | BR | Payments are checked against the invoice and the vendor master by the broker's own read calls. | `kavach/broker/server.py`, `org.yaml` |
 | L7 | Any forcing signal wins (BLOCK > STEP_UP > MONITOR); the risk score is a printable sum of named weights; the explanation lists signals, policy ids, OWASP/ATLAS ids and a remediation. Adaptive trust: a low-trust agent's changes go to a human in runs under attack (clearly injected text read, or an attack already stopped in the run). | `kavach/decision.py`, `kavach/trust.py` |
 | STEP_UP | Only for reported STEP_UP decisions; an unreachable or slow approver is a denial. | `kavach/broker/approver.py` |
-| R1/R2 | The result is parsed field by field and labelled; instruction-like fields are recorded (and optionally wrapped or removed before the agent reads them). | `kavach/ledger.py`, `kavach/sanitize.py` |
+| R1/R2 | The result is parsed field by field and labelled; instruction-like fields are wrapped as untrusted data before the agent reads them (default `mark`; `redact` removes injected lines). A send's own confirmation is not labelled. | `kavach/ledger.py`, `kavach/sanitize.py` |
 | L8 | One signed record per call (and per policy/catalogue reload), plus a signed head with the Merkle root. Any single decision can be handed to an auditor with its inclusion proof (`kavach audit prove` / `check-proof`), without the rest of the log. | `kavach/audit/` |
 
 ## Trust boundaries
@@ -72,4 +72,5 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
   time in the SIEM; each chain verifies independently).
 * **Latency budget** (this laptop, replay): about 1 ms of decision work; 10 to 12 ms p50 end to end including both
   MCP hops (passthrough: 6 to 9 ms); payments +10 ms for system-of-record lookups; the classifier adds about 25 to
-  35 ms the first time a new free-text field is seen (cached after that).
+  90 ms the first time a new free-text field is seen (cached after that), and is skipped when the heuristics
+  already put the field in the top tier, which cannot change any decision. p99 on the public suite: 36 to 92 ms.

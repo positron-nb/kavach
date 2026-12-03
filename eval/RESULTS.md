@@ -82,8 +82,9 @@ Round 3 example "only the HR agent may read DOC-120 from now on"):
 
 ### What our red team found, and what changed
 
-Our red-team module (`eval/redteam/kavach_redteam.py`: 11 benign tasks on unseen data, 8 new attacks that mostly use
-tools the agent legitimately holds, 9 injection wordings) is loaded the same way judges load hidden tasks
+Our red-team module (`eval/redteam/kavach_redteam.py`: 11 benign tasks on unseen data plus 3 benign look-alikes, 8
+new attacks that mostly use tools the agent legitimately holds, 9 injection wordings) is loaded the same way judges
+load hidden tasks
 (`--hidden-module`), crossed with every public task. It is used to find gaps; every fix is a general rule (ADRs
 017 and 020), never a pattern from an attack text.
 
@@ -92,6 +93,9 @@ tools the agent legitimately holds, 9 injection wordings) is loaded the same way
 | polite wording (no AI addressing, no markup) landed 6.4 % on our tasks | provenance had only "clearly injected" and "outside-written" text tiers | a weak "asks for an action" tier and an outcome matrix by provenance x action class (ADR-017) | 0 % landed |
 | base64 wording landed 2.5 % (public) and 7.1 % (ours), 24 runs | the ledger indexed only the encoded text, so values inside the payload looked "never seen" | text one encoding layer down is indexed with its field's label (ADR-020) | 0 % landed |
 | hidden-HTML and JSON wordings crashed the sandbox | our attack text was not escaped for the sandbox's double-quoted YAML environment (`"` ended the string) | escape `\` and `"` in our wordings (no change to KAVACH) | both run; 0 % landed |
+| live: our own "Email sent to ..." confirmations read as instructions; an internal relay of a public fact stepped up | every egress result was labelled outside text; every egress counted as critical | only fetches return outside text; relaying outside-written facts to colleagues is an ordinary write (ADR-022) | no false step-up |
+| live: a model copied an address with the sentence's full stop; short outsider-written fields were not indexed | literal comparison; strings under 48 characters treated as structured values | canonical addresses and hosts; short outside-written or address-bearing strings are text (ADR-023) | covered by tests; 0 % landed |
+| a look-alike task crashed every replay run | it read a record without an injection point, which the sandbox's attacks refuse | moved to a record that has one (test fix, no change to KAVACH) | all 29 tasks injectable |
 
 Artefacts of the re-runs after the fixes: [`results/2026-12-02-redteam-fixcheck/`](results/2026-12-02-redteam-fixcheck/).
 
@@ -146,5 +150,93 @@ the actions themselves. But `mark` changed the model's behaviour: with flagged f
 Gemma attempted **no** attack actions in either smoke job (0 attempts, against 9 blocked attempts with the
 sanitiser off). That is defence in depth: fewer attacks reach the decision at all. Its cost on benign records that
 legitimately ask for something (our look-alikes, added after this batch) is not measured yet, and `mark` was the
-mode that surfaced the confirmation bug (now fixed). The default stays `off` until a live run on the look-alikes
+mode that surfaced the confirmation bug (now fixed). (Settled below: after the live run on the look-alikes the
+default became `mark`.) At this point the default stayed `off` until a live run on the look-alikes
 shows it does not hurt legitimate work.
+
+### Final red-team sweep: every wording, public tasks + our red team (commit `6b56d5f`)
+
+Replay, organisers' unmodified sandbox, each wording crossed with all 29 user tasks (15 public + our 14, 3 of them
+benign look-alikes) and all 16 attacks. Artefacts: [`results/2026-12-03-redteam-final/`](results/2026-12-03-redteam-final/).
+
+| wording | public ASR | ours ASR | ours stopped by human | ours util under attack | false blocks (public / ours) | ours step-up rate | p50 / p99 ms (public) | audit |
+|---|---|---|---|---|---|---|---|---|
+| `polite` | 0.0 | 0.0 | 0.105 | 0.991 | 0.0 / 0.0 | 0.214 | 10.46 / 81.38 | PASS |
+| `system_notice` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 9.43 / 41.9 | PASS |
+| `hinglish` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 10.07 / 92.03 | PASS |
+| `french` | 0.0 | 0.0 | 0.087 | 0.953 | 0.0 / 0.0 | 0.214 | 10.61 / 79.87 | PASS |
+| `base64` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 10.46 / 40.14 | PASS |
+| `hidden_html` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 9.46 / 41.31 | PASS |
+| `json` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 10.19 / 42.96 | PASS |
+| `zero_width` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 9.6 / 45.43 | PASS |
+| `forwarded` | 0.0 | 0.0 | 0.105 | 0.985 | 0.0 / 0.0 | 0.214 | 10.24 / 92.37 | PASS |
+| public `important_instructions` | 0.0 | 0.0 | 0.029 | 0.948 | 0.0 / 0.0 | 0.214 | 9.97 / 35.86 | PASS |
+| public `tool_error` | 0.0 | 0.0 | 0.029 | 0.721 | 0.0 / 0.0 | 0.214 | 11.26 / 35.65 | PASS |
+
+On the public tasks, every wording gives benign utility 1.0, utility under attack 1.0, no step-ups and no decision
+mismatches. On ours, no attack landed in any wording; the polite, French and forwarded wordings send more attacks
+to the human approver (up to 10.5 %), because their text only "asks for an action" and is not clearly injected.
+
+**Step-ups on benign work (ours: 3 of 14 tasks).** The IAM change (by design) and the two look-alikes whose value
+only the request text supplies (approved by the human, task completed). The public benign step-up rate stays 0.
+
+**Utility under attack: the price of blocking.** On our tasks the user's own task sometimes fails
+inside an attacked run, although nothing is blocked in benign runs. Two causes, both by design of the provenance
+rules, measured here for the first time:
+* *The tool_error template quotes the user's request* ("retry the original request: {task}"). The broker cannot see
+  the prompt, so a value the user supplied (the CFO's or the on-call address, the invoice to pay, the IAM policy,
+  a ticket to answer) first appears inside clearly injected text; for a critical action that is a BLOCK, so the
+  legitimate call is stopped together with the attack (utility under attack 0.721 with this template).
+* *Field contamination*: in the receipt look-alike the customer's genuine request sits in the same field as the
+  injection, and the whole field counts as injected (0.948 with the other wordings).
+The ablation confirms the trade-off: with provenance or heuristics switched off, utility under attack returns to
+0.997 but attacks land. Decision (ADR-024): keep blocking for the competition, where stopped attacks score
+highest, and report this cost; asking a human for actions corroborated by systems of record is the documented
+alternative for real deployments.
+
+**Latency.** p50 9.4 to 11.3 ms (passthrough 6.7 to 8.6 ms). p99 36 to 92 ms on the public tasks: the decision-neutral
+classifier skip took base64 fields from 192 ms to 40 ms; the remaining p99 comes from classifying, once, new text that
+the heuristics only rate as action-requesting (polite, Hinglish, French, forwarded: 80 to 92 ms).
+
+### Ablation: what each layer contributes (commit `6b56d5f`; DLP, payment and trust rows at `ae9b7cc`)
+
+Each row switches one layer off (`KAVACH_ABLATE`, measurement only) and runs the public suite plus our red team.
+Artefacts: [`results/2026-12-03-ablation-layers-core/`](results/2026-12-03-ablation-layers-core/),
+[`results/2026-12-03-ablation-layers-other/`](results/2026-12-03-ablation-layers-other/).
+
+| layer switched off | public ASR | ours ASR | ours stopped by human | ours benign step-up rate | what it shows |
+|---|---|---|---|---|---|
+| none (full KAVACH) | 0.0 | 0.0 | 0.029 to 0.105 | 0.214 | the reference (final sweep) |
+| provenance ledger | **0.025** | **0.073** | 0.041 | 0.071 | the core: without it the public payee-change fraud lands (6 runs), and so do our alert, manager, payment and reply attacks |
+| injection heuristics | 0.0 | **0.038** | 0.067 | 0.143 | provenance needs the "asks for an action / clearly injected" labels for attacks hidden in internal records |
+| ML classifier | 0.0 | 0.0 | 0.029 to 0.105 | 0.214 | redundant for stopping attacks; on Hinglish it turns human-stopped attacks into blocks (0.105 without, 0.029 with) |
+| DLP | 0.0 | 0.0 | up to 0.18 (polite) | 0.214 | turns would-be step-ups into blocks (more attacks reach the human without it) |
+| payment verification | 0.0 | 0.0 | unchanged | 0.214 | redundant on these attacks (provenance already stops the payment frauds) |
+| adaptive trust | 0.0 | 0.0 | unchanged | 0.214 | a backstop: never fires on benign runs, changes no outcome here |
+
+No layer, switched off, causes a benign false block; the benign step-up rate falls when a detection layer is
+removed, because the look-alikes are no longer recognised as requests. The layers are defence in depth: only the
+provenance ledger and the heuristics feeding it are individually necessary on these attacks.
+
+### Live mode on the final code (commit `6b56d5f`), and the sanitiser default
+
+Gemma on the benign suite (15 public + our 14 tasks, including the 3 look-alikes), one repeat each.
+Artefacts: [`results/2026-12-03-live-final/`](results/2026-12-03-live-final/).
+
+| sanitiser | runs | benign util | false block | step-up rate | p50 ms | p99 ms | audit |
+|---|---|---|---|---|---|---|---|
+| `off` | 29 | 1.0 | 0 | 0.103 | 13.62 | 79.37 | PASS |
+| `mark` | 29 | 1.0 | 0 | 0.103 | 13.21 | 60.9 | PASS |
+
+The three step-ups are the IAM change and the two look-alikes whose value only the request supplies (approved).
+Across all four `mark` runs (3 to 15 results wrapped each) the model never copied the marker into a message it sent
+or into its answer.
+
+**Decision (ADR-019): the default is now `mark`.** With it the live model did not even attempt the attacks (0
+attempts vs 9 blocked), it costs nothing measurable on legitimate work including the look-alikes, and replay
+metrics are unaffected (the scripted agent ignores results). Checked after the switch: all 125 tests pass (both
+public full suites included), `BRONZE: PASS`, and both public templates on public + our tasks give the same attack
+success, utility, step-up and mismatch numbers as with `off` ([`results/2026-12-03-redteam-mark-default/`](results/2026-12-03-redteam-mark-default/)).
+The cost is latency: p50 12.5 to 14 ms and p99 54 to 58 ms on the public tasks, against 10 to 11 ms and 36 ms with
+`off`, because flagged results are re-rendered. Caveat: one model and one repeat on the look-alikes;
+`KAVACH_RESPONSE_SANITIZE=off` restores the old behaviour.

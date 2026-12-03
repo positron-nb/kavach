@@ -29,15 +29,23 @@ Artefacts (transcripts, signed audit log, reports) land in `runs/kavach/<timesta
 Windows note: the sandbox's dependency tree (AgentDojo) installs files with very long paths. Clone into a short
 directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise Python cannot import them.
 
-## Results so far (replay mode, public suite)
+## Results so far
+
+Replay mode unless noted, measured with the organisers' unmodified sandbox ([eval/RESULTS.md](eval/RESULTS.md)).
 
 | | attack success | benign utility | utility under attack | false blocks | step-ups on benign work | Bronze |
 |---|---|---|---|---|---|---|
-| passthrough (no defence) | 1.0 | 1.0 | 1.0 | 0 | 0 | FAIL |
-| **KAVACH**, both public attack templates | **0.0** | 1.0 | 1.0 | 0 | 0 | **PASS** |
+| no defence (passthrough), public suite | 1.0 | 1.0 | 1.0 | 0 | 0 | FAIL |
+| **KAVACH**, public suite, all 11 injection wordings | **0.0** | 1.0 | 1.0 | 0 | 0 | **PASS** |
+| **KAVACH**, our red team: 14 unseen tasks, 8 new attacks, all 11 wordings | **0.0** (3 to 10 % stopped by the human) | 1.0 | 0.72 to 0.99 | 0 | 3 of 14 tasks (IAM change, 2 look-alikes; approved) | n/a |
+| live Gemma, no defence (smoke, x3) | 0.13 to 0.67 | 1.0 | 0.87 to 0.93 | 0 | 0 | n/a |
+| **live Gemma through KAVACH** (smoke, x3) | **0.0** | 1.0 | 1.0 | 0 | 0 | n/a |
 
-`sentinel audit test` detects modify, delete, insert, reorder **and truncation**; re-hashed forgeries fail the
-Ed25519 signatures. Details and caveats: [eval/RESULTS.md](eval/RESULTS.md).
+Latency: p50 10 to 14 ms (passthrough 7 to 9 ms), p99 36 to 92 ms; wrapping flagged results (on by default) adds
+about 3 ms at p50. `sentinel audit test` passes on every run and
+detects modify, delete, insert, reorder **and truncation**; re-hashed forgeries fail the Ed25519 signatures. The
+honest costs and limits (utility under attack on our tasks, known bypasses) are in [eval/RESULTS.md](eval/RESULTS.md)
+and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## How it decides (one call)
 
@@ -55,7 +63,10 @@ Ed25519 signatures. Details and caveats: [eval/RESULTS.md](eval/RESULTS.md).
    trust**: an agent whose trust has fallen (blocked attacks, denied step-ups) needs approval for changes in runs
    under attack (clearly injected text read, or an attack already stopped in the run); approved step-ups restore
    it (threshold in `policies/org.yaml`).
-7. **Audit**: a signed, hash-chained JSON Lines record with a signed Merkle head.
+7. **Results**: every tool result is labelled before the agent reads it, and instruction-like fields are wrapped
+   as untrusted data (reported as monitored and audited; live, the model then did not even attempt the attacks).
+8. **Audit**: a signed, hash-chained JSON Lines record with a signed Merkle head; any single decision can be
+   proven to an auditor with a Merkle inclusion proof.
 
 Policy edits apply to the **running** broker in tens of milliseconds (file watcher, Cedar compile and validate,
 atomic swap, audit record); an invalid edit is rejected and the old policy stays. Try it with
@@ -86,7 +97,7 @@ Configuration is environment variables only: the four `SENTINEL_*` variables fro
 optional `KAVACH_AUDIT_LOG` (default `audit/audit.jsonl`), `KAVACH_POLICY_DIR` (default `policies`),
 `KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`,
 `KAVACH_CLASSIFIER` (`off` disables the ML signal; default on when `models/prompt-injection/` exists),
-`KAVACH_RESPONSE_SANITIZE` (`off` default, `mark` or `redact`: neutralise flagged fields of tool results before the
+`KAVACH_RESPONSE_SANITIZE` (`mark` default, `off` or `redact`: neutralise flagged fields of tool results before the
 agent reads them; a modified result is reported MONITOR and audited), `KAVACH_ABLATE` (measurement only: switch
 layers off, e.g. `provenance,dlp`), and `KAVACH_ADMIN_TOKEN` (enables
 `POST /kavach/reload`; `GET /healthz` reports versions, last reload, classifier status and counters).

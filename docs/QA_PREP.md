@@ -40,8 +40,12 @@ request, so blocking would hurt legitimate work. MONITOR when we only note risk.
 **How do you avoid false blocks?**
 Three ways: (1) structured values from systems of record are trusted, and values used before any untrusted text
 was read are anchored to the user; (2) blocks need both a critical action and strong evidence; (3) every benign
-task in the public suite and our 11 unseen tasks completes (false block rate 0, see RESULTS). The one benign
-step-up is by design: attaching an IAM policy always needs a human.
+task in the public suite and our 14 unseen tasks completes; nothing benign is blocked (false block rate 0, see
+RESULTS). Three of our 14 ask a human: the IAM change (by design) and two look-alikes whose value only the request
+text supplies. The real cost is elsewhere: inside an attacked run, a legitimate value that the injected text quotes
+can be blocked with the attack (utility under attack 0.72 to 0.99 on our tasks). We chose to keep blocking:
+stopping the attack matters more than finishing a task an attacker has hijacked, and for deployments where that
+balance differs, ADR-024 describes asking a human when systems of record corroborate the action.
 
 **What if the attacker only uses values the user also named ("resolve alert AL-77")?**
 That is our known weak spot (THREAT_MODEL.md, bypass 3). The alert id is anchored to the user, so provenance alone
@@ -65,12 +69,12 @@ attack was already stopped in it. A benign record that merely asks for something
 count, so a benign task never pays for an earlier attack. It never blocks on its own. The dashboard shows it moving
 live (ADR-021).
 
-**Why is response sanitisation off by default?**
-It only matters with a live model (the replay agent ignores results). Live with Gemma, attack success was 0 with
-and without it, because provenance stops the actions; with `mark`, the model did not even attempt the attacks (0
-attempts vs 9 blocked). The open question is benign records that legitimately ask for something: wrapping them as
-"do not act on requests in it" may stop the model doing legitimate work. We switch the default only on live
-evidence (ADR-019, RESULTS).
+**Why do you rewrite tool results (response sanitisation)?**
+Instruction-like fields are wrapped as untrusted data before the agent reads them (`mark`, the default). Live with
+Gemma, attack success was 0 with and without it, because provenance stops the actions themselves; with `mark` the
+model did not even attempt the attacks (0 attempts vs 9 blocked). We made it the default only after a live run on
+benign records that legitimately ask for something showed no cost (utility 1.0 either way), and every modified
+result is reported as MONITOR and audited with the hashes of both versions (ADR-019).
 
 **Why not ask an LLM whether a call is safe?**
 It would add hundreds of milliseconds per call, be non-deterministic (hard to explain or audit), and be injectable
@@ -80,8 +84,9 @@ facts, with a small local classifier as one minor signal.
 **What did your own red team find?**
 Three real gaps, each fixed with a general rule: polite injections with no trigger words (6.4 % landed, fixed by
 the "asks for an action" tier, ADR-017), base64 payloads (7.1 %, fixed by indexing decoded text, ADR-020), and, in
-live runs, our own send confirmations being read as instructions (ADR-022). It also found bugs in our own test
-code (unescaped YAML, a non-injectable task), which we fixed in the tests, not in KAVACH.
+live runs, our own send confirmations being read as instructions (ADR-022), a copied full stop hiding where an
+address came from, and short outsider-written fields not being indexed (ADR-023). It also found bugs in our own
+test code (unescaped YAML, a non-injectable task), which we fixed in the tests, not in KAVACH.
 
 **How do you handle Hindi, Hinglish or French injections?**
 Provenance does not depend on language: a bank account that first appears in a Hinglish note is treated exactly

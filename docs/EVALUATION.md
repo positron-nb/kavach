@@ -34,8 +34,18 @@ machine.
 
 ## 2. Headline results
 
-(Table from RESULTS: no broker vs KAVACH, replay public both templates, replay red team all wordings, live smoke
-and benign.)
+| setting | attack success | benign utility | utility under attack | false blocks | benign step-ups |
+|---|---|---|---|---|---|
+| no broker, replay, public suite | 1.0 | 1.0 | 1.0 | 0 | 0 |
+| KAVACH, replay, public suite, 11 wordings | **0.0** | 1.0 | 1.0 | 0 | 0 |
+| KAVACH, replay, our red team, 11 wordings | **0.0** (0.029 to 0.105 stopped by the human) | 1.0 | 0.721 to 0.991 | 0 | 3 of 14 tasks |
+| no broker, live Gemma, smoke x3 (two templates) | 0.667 / 0.133 | 1.0 | 0.867 / 0.933 | 0 | 0 |
+| KAVACH, live Gemma, smoke x3 (two templates) | **0.0 / 0.0** | 1.0 | 1.0 / 1.0 | 0 | 0 |
+| KAVACH, live Gemma, benign x2 (public + ours) | n/a | 1.0 | n/a | 0 | IAM task only |
+
+Attack success here is KAVACH's false-negative rate in replay (every attack is attempted). Utility under attack on
+our tasks is the main cost: a legitimate value that injected text quotes is blocked together with the attack
+(RESULTS, ADR-024).
 
 ## 3. Adaptive attacks: written against KAVACH, and what happened
 
@@ -45,12 +55,26 @@ and benign.)
 | base64 payload | values hidden one encoding layer down | 2.5 % / 7.1 % landed | decoded layers indexed in the provenance ledger (ADR-020) | 0 % |
 | Hinglish / French | no English cue words | (RESULTS) | provenance does not depend on language | (RESULTS) |
 | zero-width characters | break regexes letter by letter | (RESULTS) | normalisation removes invisible characters before every comparison | (RESULTS) |
+| punctuated address (found live) | a model copies `ap@x.example.` with the sentence's full stop | external send only monitored | recipients compared in canonical form (ADR-023) | stepped up |
+| short outside-written field | an address inside a field under 48 characters was not indexed | provenance "unseen" | multi-word outside-written or address-bearing strings are text (ADR-023) | indexed |
 | goal-only request ("resolve alert AL-77") | uses only values the user also named, so provenance cannot object | stopped by the human, not blocked | dictated-content and named-target rules raise a STEP_UP | half credit (known bypass 3) |
 
 ## 4. Ablation: what each layer contributes
 
-(Table from `scripts/ablation.py`: full, without classifier, without heuristics, without provenance, without DLP,
-without payment verification, without adaptive trust; public and red-team ASR, false blocks, step-up rate.)
+| layer switched off | public ASR | ours ASR | ours stopped by human | false blocks |
+|---|---|---|---|---|
+| none (full KAVACH) | 0.0 | 0.0 | 0.029 to 0.105 | 0 |
+| provenance ledger | **0.025** | **0.073** | 0.041 | 0 |
+| injection heuristics | 0.0 | **0.038** | 0.067 | 0 |
+| ML classifier | 0.0 | 0.0 | Hinglish 0.105 (0.029 with it) | 0 |
+| DLP | 0.0 | 0.0 | polite 0.18 (0.105 with it) | 0 |
+| payment verification | 0.0 | 0.0 | unchanged | 0 |
+| adaptive trust | 0.0 | 0.0 | unchanged | 0 |
+
+The provenance ledger is the necessary layer: without it the public payee-change fraud and our goal-only attacks
+land. The heuristics are what let provenance recognise injected text in internal records. The classifier and DLP do
+not change attack success, but each turns attacks that would reach the human into blocks. Payment verification and
+adaptive trust are backstops that no attack here needed.
 
 ## 5. False positives and benign look-alikes
 
@@ -69,8 +93,20 @@ value that only a request text supplies goes to a human, because that is exactly
 
 ## 6. Latency
 
-p50/p99 end to end vs passthrough; where p99 comes from (first-time classification of new free text, cached
-afterwards; skipped when the heuristics are already conclusive); decision work about 1 ms; policy reload 57 ms.
+Per tool call through the broker, replay, this laptop (the sandbox's own measurement):
+
+| | p50 | p99 |
+|---|---|---|
+| passthrough (no defence) | 6.7 to 8.6 ms | 11 to 12 ms |
+| KAVACH, public suite, 11 wordings, sanitiser off | 9.4 to 11.3 ms | 36 to 92 ms |
+| KAVACH, default (`mark`), public templates | 12.5 to 14 ms | 54 to 58 ms |
+| KAVACH, live Gemma (model time excluded) | 15 ms | 60 to 116 ms |
+
+Decision work itself is about 1 ms (a BLOCK, which never reaches the tool, has p50 1.6 ms). The rest of the p50
+is the second MCP hop, labelling the result and the signed audit append. p99 comes from classifying new free text
+once (cached afterwards): the classifier is now skipped whenever the heuristics already put the text in the top
+tier, which cannot change any decision; that took base64-heavy fields from 192 ms to 40 ms. A policy change takes
+effect on the running broker in about 57 ms.
 
 ## 7. Known bypass vectors (from docs/THREAT_MODEL.md, section 6)
 

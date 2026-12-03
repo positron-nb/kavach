@@ -60,7 +60,7 @@ class Settings:
     approver_timeout_s: float = 20.0  # the runner gives each call 30 s in total
     decide_deadline_s: float = 2.0  # internal budget for the decision pipeline before fail modes apply
     upstream_timeout_s: float = 25.0
-    response_sanitize: str = "off"  # off | mark | redact (response-side injection neutralisation)
+    response_sanitize: str = "mark"  # off | mark | redact (response-side neutralisation, ADR-019)
     classifier_dir: Path | None = Path("models/prompt-injection")  # None disables the ML signal
     classifier_threads: int = 2
     ablate: frozenset[str] = frozenset()  # layers switched off, for ablation measurements only (never in production)
@@ -83,7 +83,7 @@ class Settings:
             approver_timeout_s=_env_float("KAVACH_APPROVER_TIMEOUT_S", 20.0),
             decide_deadline_s=_env_float("KAVACH_DECIDE_DEADLINE_S", 2.0),
             upstream_timeout_s=_env_float("KAVACH_UPSTREAM_TIMEOUT_S", 25.0),
-            response_sanitize=_env("KAVACH_RESPONSE_SANITIZE", "off").lower(),
+            response_sanitize=_env("KAVACH_RESPONSE_SANITIZE", "mark").lower(),
             log_level=_env("KAVACH_LOG_LEVEL", "INFO").upper(),
             classifier_dir=None
             if _env("KAVACH_CLASSIFIER", "on").lower() in ("off", "0", "false", "no")
