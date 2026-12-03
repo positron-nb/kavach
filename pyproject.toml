@@ -51,6 +51,7 @@ ignore = ["S101"]
 "tests/**" = ["S", "BLE"]
 "scripts/**" = ["S"]
 "scripts/gen_fail_modes.py" = ["S", "E501"]  # Markdown table rows in the document template
+"scripts/make_video.py" = ["S", "E501"]  # embedded PowerShell, HTML and ffmpeg filter strings
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

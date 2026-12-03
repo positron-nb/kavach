@@ -37,3 +37,6 @@ node_modules/
 
 # Clean-clone reproduction checks (scripts/dev.py, Windows needs a short path)
 /.cleanclone/
+
+# Demo video build (scripts/make_video.py)
+/.video/
