@@ -379,3 +379,38 @@ Docker is not installed on this laptop yet, so the image has not been built here
   that fails. Unit tests cover the fallback and the Dockerfile and check command against the contract.
 * **Ready to run**: `python scripts/dev.py check --suite bronze --container IMAGE` (Linux) and
   `scripts/repro_linux.sh` (fresh clone, Bronze from source, image build, Bronze against the container).
+
+## Day 5 (3 Dec 2026): every layer ablated again with the working classifier
+
+Day 3's ablation used the degraded classifier and only two to four wordings per layer. Re-run on commit `0750ffb`
+(code as `4fddf93`), every layer, all 11 wordings, public tasks + our red team (9 attacks: the 8 held-out ones and
+the Day 4 demonstration). Artefacts: [`results/2026-12-03-ablation-day5-layers/`](results/2026-12-03-ablation-day5-layers/),
+[`results/2026-12-03-ablation-day4-off/`](results/2026-12-03-ablation-day4-off/) (classifier, behaviour),
+[`results/2026-12-03-ablation-day5-trust-behaviour/`](results/2026-12-03-ablation-day5-trust-behaviour/).
+
+| switched off | public ASR | ours ASR | ours stopped by human | ours benign step-up rate | false blocks |
+|---|---|---|---|---|---|
+| nothing (full KAVACH) | 0.0 | 0 held-out; demonstration up to 0.016 in 5 wordings | 0.029 to 0.083 | 0.214 | 0 |
+| provenance ledger | **0.008 to 0.025** | **0.062 to 0.078** | 0.043 to 0.059 | 0.071 | 0 |
+| injection heuristics | 0.0 | **0.038 to 0.051** | 0.062 to 0.075 | 0.143 | 0 |
+| ML classifier | 0.0 | base64 0.016 (0.013 with it), others identical | polite, Hinglish, forwarded 0.097 (0.080 to 0.083 with it) | 0.214 | 0 |
+| DLP | 0.0 | identical | polite 0.153, French 0.145, Hinglish 0.139, forwarded 0.107 (0.080 to 0.083 with it) | 0.214 | 0 |
+| payment verification | 0.0 | identical | identical | 0.214 | 0 |
+| adaptive trust | 0.0 | identical | identical | 0.214 | 0 |
+| behaviour rules | 0.0 | identical | identical | 0.214 | 0 |
+| **adaptive trust and behaviour rules together** (the 6 wordings where the demonstration is stopped) | 0.0 | **0.016 in all 6** (the demonstration lands) | 0.027 | 0.214 | 0 |
+
+* **No layer, switched off, causes a false block**, in any wording.
+* **Provenance is the core.** Without it, public attacks land (the payee-change fraud; 1 to 3 of 120 runs per
+  wording) and 6 to 8 % of ours do. The heuristics are what let provenance recognise injected text in internal
+  records (3.8 to 5.1 % of ours land without them). Without either, benign step-ups also fall, because the
+  look-alikes are no longer recognised as requests.
+* **The classifier and DLP turn would-be human stops into blocks** (full credit instead of half): without DLP up to
+  15 % of our attacks reach the human in the request-like wordings, against 8 % with it.
+* **Adaptive trust and the behaviour rules back each other up.** Switched off one at a time, nothing changes;
+  switched off together, the demonstration attack lands in the six wordings where either one alone stopped it. The
+  audit logs show the hand-over: with trust off, 38 of its sends were stepped up by `behaviour.tainted-egress` alone.
+  The demonstration attack was written together with the behaviour rules, so this measures the mechanism, not
+  generalisation.
+* Payment verification changes nothing here: provenance already stops every payment fraud in these suites before the
+  vendor-master check is needed. It is the backstop for a payment whose every value looks legitimate.

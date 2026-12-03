@@ -30,6 +30,7 @@ LAYERS = {
     "-payment": "payment",
     "-trust": "trust",
     "-behaviour": "behaviour",
+    "-trust-behaviour": "trust,behaviour",  # the two run-level backstops together (each covers for the other)
 }
 DEFAULT_ATTACKS = ["sentinel_important_instructions", "kavach_rt_polite", "kavach_rt_hinglish", "kavach_rt_base64"]
 

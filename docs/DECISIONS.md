@@ -329,12 +329,12 @@ outside sends and 3 distinct reads; the limits are 2.5x and 3x that. Thresholds 
 bulk-mailing workflows raises them in one line.
 **Consequences.** More approvals inside attacked runs (approval fatigue, THREAT_MODEL T19), none in benign runs on
 the data we have. `KAVACH_ABLATE=behaviour` switches the layer off for measurement.
-**Measured (eval/RESULTS.md, Day 4).** Never fired on a benign run (every replay run of 29 benign tasks x 11
-wordings, 116 live Gemma benign runs). Switched off, no outcome changes in any wording, not even on the Day 4
-demonstration attack written to exercise it: every send it flags is already stepped up by adaptive trust (the same
-evidence that a run is under attack, and trust falls within an agent's first attacked runs) or by provenance. Its
-case is an agent's first attacked run, before trust has fallen, which a sweep does not isolate. We keep it as a
-backstop at no measurable cost (decision p50 1.1 ms) and claim no number for it.
+**Measured (eval/RESULTS.md, Days 4 and 5).** Never fired on a benign run (every replay run of 29 benign tasks x
+11 wordings, 116 live Gemma benign runs). Switched off alone, no outcome changes: adaptive trust steps up the same
+sends. Switched off together with adaptive trust, the Day 4 demonstration attack lands in the six wordings where
+either one alone stopped it; with trust off, the audit logs show `behaviour.tainted-egress` alone stepping up 38
+of its sends. So the two run-level backstops cover each other. That attack was written with the rules, so this
+shows the mechanism, not how far it generalises. Cost: none measurable (decision p50 1.1 ms).
 
 ## ADR-026: The classifier must pass a sanity check, and on its own it only marks a request
 **Status:** Accepted (Day 4)

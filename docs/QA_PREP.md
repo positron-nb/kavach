@@ -112,6 +112,12 @@ the sandbox a step-up inside an attacked run is denied only if the call would co
 the rule would have landed. So the rules can only add stopped attacks, never turn a blocked one into a half-credit
 one. The limits (5 outside emails, 10 sensitive reads per run) are 2.5x and 3x the most any benign task did.
 
+**Do the behaviour rules change anything, or are they decoration?**
+Measured honestly: switched off alone, nothing changes, because adaptive trust steps up the same sends. Switched off
+together with adaptive trust, our reworded-exfiltration attack lands in six more wordings; with trust off, the audit
+logs show the behaviour rule alone stepping up 38 of its sends. So the two run-level backstops cover each other. We
+wrote that attack together with the rules, so it shows the mechanism, not how far it generalises.
+
 **How good is your ML classifier, and what if it is wrong?**
 On Day 4 we found that the shipped int8 model had been broken by default quantization: a textbook injection scored
 0.03 where the fp32 model scores 1.0. We now quantize only the weight matrices (English scores match fp32 at the

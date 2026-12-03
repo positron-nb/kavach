@@ -32,6 +32,10 @@ started the way the contract describes (only the four `SENTINEL_*` variables, th
 a host directory mounted at `/var/log/kavach` for the signed audit log). `scripts/repro_linux.sh` does all of it
 from a fresh clone.
 
+Evidence for Round 1 (the command output ending in `BRONZE: PASS`, its commit, and every block in the signed
+audit log): `python scripts/bronze_evidence.py` runs Bronze and writes it to `docs/submission/bronze/` and
+`docs/submission/KAVACH_Bronze_Milestone_Evidence.pdf`.
+
 Windows note: the sandbox's dependency tree (AgentDojo) installs files with very long paths. Clone into a short
 directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise Python cannot import them.
 
@@ -127,6 +131,9 @@ layers off, e.g. `provenance,dlp`), and `KAVACH_ADMIN_TOKEN` (enables
 | [docs/FAIL_MODES.md](docs/FAIL_MODES.md) | Fail-open / fail-closed per tool, with reasons (generated from the code) |
 | [eval/BASELINE.md](eval/BASELINE.md) | No-defence baseline numbers |
 | [eval/RESULTS.md](eval/RESULTS.md) | KAVACH results, what stops each public attack, caveats |
+| [docs/submission/](docs/submission/) | Submission PDFs: technical proposal, architecture diagram, security evaluation report, supplementary materials, Bronze evidence; rebuilt with `python scripts/build_docs.py` |
+| [docs/PROPOSAL.md](docs/PROPOSAL.md), [docs/EVALUATION.md](docs/EVALUATION.md) | Sources of the proposal and evaluation PDFs |
+| [docs/QA_PREP.md](docs/QA_PREP.md), [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | Questions we expect from the judges, with answers; demo video scripts (Round 1 and Round 2) |
 
 ## Licence
 
