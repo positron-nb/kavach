@@ -47,8 +47,15 @@ jobs:
           python-version: "3.12"
       - name: Install the sandbox and test tools (they drive the container; the image has none of them)
         run: uv sync --frozen
-      - name: Build the judging image (downloads the pinned classifier and checks it)
-        run: docker build -t kavach:ci .
+      - name: CPU (int8 kernels behave differently with and without VNNI; ADR-026)
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          if grep -qE 'avx512_vnni|avx_vnni' /proc/cpuinfo; then echo "VNNI: yes"; else echo "VNNI: no"; fi
+      - name: Build the judging image (downloads the pinned classifier and checks it on this CPU)
+        shell: bash  # -eo pipefail: a failed build fails the step even through tee
+        run: |
+          docker build --progress=plain -t kavach:ci . 2>&1 | tee build.log
+          grep -E "sanity check|WARNING: the int8" build.log || true
       - name: Image facts
         run: docker image inspect kavach:ci --format 'size {{.Size}} bytes, user "{{.Config.User}}", env {{.Config.Env}}'
       - name: Bronze against the container

@@ -358,6 +358,13 @@ ablation credited the classifier with Hinglish, but it found almost nothing in E
   Before, a strong score alone (+2.5) meant "clearly injected".
 * Known limitation: the fp32 model also catches most Hinglish and French attacks (13 and 16 of 17); the quantized
   one does not (2 and 3 of 17). Multilingual detection rests on the heuristics' language cues and on provenance.
+**Day 6: the CPU matters too.** The first CI build of the image passed; the second, on another runner, failed the
+sanity check outright (textbook injections low, business text high). Signed int8 weights (u8s8) saturate in ONNX
+Runtime's kernels on x86 CPUs without VNNI, a documented limitation; the laptop has VNNI, that runner did not. The
+judges' CPU is unknown, so: weights are now unsigned (u8u8: the same scores and speed here, 1.0 / 0.0 on the check);
+the build ships the fp32 model if the int8 one fails the check on the build machine; and the broker runs the
+same health check at start-up and falls back to heuristics only, loudly, if the model misbehaves on the CPU it
+runs on. A broken signal is worse than none. The CI log prints the runner's CPU and VNNI flag.
 **Consequences.** The classifier is now what the documents claimed: a working, bounded signal. All Day 3
 numbers were measured with the degraded model (most visibly the classifier ablation row and the Hinglish
 results); eval/RESULTS.md marks them as such, and the Day 4 sweep re-measures every wording with the working

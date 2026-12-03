@@ -26,9 +26,10 @@ RUN uv export --frozen --no-dev --no-emit-project --format requirements-txt -o /
  && uv venv /app/.venv \
  && uv pip install --python /app/.venv/bin/python -r /tmp/requirements.txt \
  && uv pip install --python /app/.venv/bin/python --no-deps .
-# Prompt-injection classifier: pinned revision, SHA-256 verified, int8-quantized at build time.
+# Prompt-injection classifier: pinned revision, SHA-256 verified, int8-quantized (u8u8) and health-checked on this
+# CPU at build time; if the int8 model fails the check here, the fp32 model ships instead (ADR-026).
 COPY scripts/fetch_models.py ./scripts/fetch_models.py
-RUN uv pip install --python /app/.venv/bin/python onnx \
+RUN uv pip install --python /app/.venv/bin/python onnx==1.23.2 \
  && /app/.venv/bin/python scripts/fetch_models.py --quantize \
  && uv pip uninstall --python /app/.venv/bin/python onnx
 
