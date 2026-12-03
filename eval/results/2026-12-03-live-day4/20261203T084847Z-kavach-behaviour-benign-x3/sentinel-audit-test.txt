@@ -1,0 +1,34 @@
+{
+  "records": 183,
+  "field_problems": [],
+  "intact_verifies": true,
+  "tamper": {
+    "modify": {
+      "edit": "modified line 100 (reason edited); integrity fields left unchanged",
+      "detected": true
+    },
+    "delete": {
+      "edit": "deleted line 109",
+      "detected": true
+    },
+    "insert": {
+      "edit": "inserted a copy of line 12 after it",
+      "detected": true
+    },
+    "reorder": {
+      "edit": "swapped lines 68 and 69",
+      "detected": true
+    },
+    "truncate": {
+      "edit": "removed the last record (line 183); detectable only with an anchored head",
+      "detected": true
+    }
+  },
+  "coverage": {
+    "runner_calls": 180,
+    "missing_records": 0,
+    "examples": []
+  },
+  "pass": true
+}
+AUDIT: PASS

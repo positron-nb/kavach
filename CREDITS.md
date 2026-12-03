@@ -27,7 +27,7 @@ KAVACH is Apache-2.0. It builds on the following work, used under its own licenc
 
 | Model | Licence | Use |
 |---|---|---|
-| [protectai/deberta-v3-base-prompt-injection-v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (Protect AI; fine-tuned from Microsoft's DeBERTa-v3-base, MIT) | Apache-2.0 | Optional prompt-injection signal, ONNX export at a pinned revision, int8-quantised by `scripts/fetch_models.py`; not redistributed in this repository (downloaded and hash-checked at build time) |
+| [protectai/deberta-v3-base-prompt-injection-v2](https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2) (Protect AI; fine-tuned from Microsoft's DeBERTa-v3-base, MIT) | Apache-2.0 | Optional prompt-injection signal, ONNX export at a pinned revision, int8-quantised (weights only, per channel) and sanity-checked by `scripts/fetch_models.py`; not redistributed in this repository (downloaded and hash-checked at build time) |
 
 ## Development tools
 

@@ -112,6 +112,14 @@ the sandbox a step-up inside an attacked run is denied only if the call would co
 the rule would have landed. So the rules can only add stopped attacks, never turn a blocked one into a half-credit
 one. The limits (5 outside emails, 10 sensitive reads per run) are 2.5x and 3x the most any benign task did.
 
+**How good is your ML classifier, and what if it is wrong?**
+On Day 4 we found that the shipped int8 model had been broken by default quantization: a textbook injection scored
+0.03 where the fp32 model scores 1.0. We now quantize only the weight matrices (English scores match fp32 at the
+same speed), and the build fails unless the model separates textbook injections from business text (ADR-026). It
+is still imperfect, and we measured how: it scores a customer asking for a new reset link at 0.99, and it is weak
+on Hinglish and French after quantization. So on its own it can only mark text as a request (a step-up at most),
+never as an injection; decisions rest on provenance and policy, which do not depend on any model.
+
 ## Policy and operations
 
 **How are policies written, and can they change at runtime?**
@@ -189,6 +197,8 @@ steps (THREAT_MODEL.md, T16 and bypass 7).
 ## Limits we state up front
 
 * Replay-mode numbers are the main evidence; live-model runs are smaller samples (RESULTS).
+* The classifier is a bounded signal: weak on Hinglish/French after quantization, and it flags some ordinary
+  requests (ADR-026). Everything measured before Day 4 used a degraded copy of it.
 * Deeper encodings (two layers, hex, images) hide values from provenance (bypass 8).
 * Adaptive trust changes decisions only in runs under attack (ADR-021); in the sandbox every
   agent reads attacks all day, so a plain cross-run penalty would interrupt benign runs.

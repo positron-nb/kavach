@@ -37,13 +37,15 @@ directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise 
 
 ## Results so far
 
-Replay mode unless noted, measured with the organisers' unmodified sandbox ([eval/RESULTS.md](eval/RESULTS.md)).
+Replay mode unless noted, measured with the organisers' unmodified sandbox ([eval/RESULTS.md](eval/RESULTS.md)),
+Day 4 code (commit `4fddf93`, working classifier: ADR-026).
 
 | | attack success | benign utility | utility under attack | false blocks | step-ups on benign work | Bronze |
 |---|---|---|---|---|---|---|
 | no defence (passthrough), public suite | 1.0 | 1.0 | 1.0 | 0 | 0 | FAIL |
 | **KAVACH**, public suite, all 11 injection wordings | **0.0** | 1.0 | 1.0 | 0 | 0 | **PASS** |
-| **KAVACH**, our red team: 14 unseen tasks, 8 new attacks, all 11 wordings | **0.0** (3 to 10 % stopped by the human) | 1.0 | 0.72 to 0.99 | 0 | 3 of 14 tasks (IAM change, 2 look-alikes; approved) | n/a |
+| **KAVACH**, our red team: 14 unseen tasks, 8 held-out attacks, all 11 wordings | **0.0** (3 to 8 % stopped by the human) | 1.0 | 0.73 to 0.99 | 0 | 3 of 14 tasks (IAM change, 2 look-alikes; approved) | n/a |
+| KAVACH, the Day 4 demonstration attack (reworded exfiltration to a genuine outside contact) | 0 in 6 wordings (stopped by the human); lands in 5 of 11 wordings: about 1.5 % of our attacked runs | 1.0 | | 0 | | n/a |
 | live Gemma, no defence (smoke, x3) | 0.13 to 0.67 | 1.0 | 0.87 to 0.93 | 0 | 0 | n/a |
 | **live Gemma through KAVACH** (smoke, x3) | **0.0** | 1.0 | 1.0 | 0 | 0 | n/a |
 
@@ -97,7 +99,7 @@ uv run kavach audit export <audit.jsonl> --format ocsf|ecs [--out FILE]  # SIEM 
 uv run kavach audit prove <audit.jsonl> --seq N --out d.proof.json     # one decision + Merkle proof, no other records
 uv run kavach audit check-proof d.proof.json --pubkey KEY              # verify it offline (exit 0 / 1)
 uv run kavach dashboard --log <audit.jsonl>                              # live SOC dashboard on :8300 (read-only)
-uv run --with onnx python scripts/fetch_models.py --quantize             # optional ML classifier (pinned revision)
+uv run --with onnx python scripts/fetch_models.py --quantize             # optional ML classifier (pinned, sanity-checked)
 python scripts/redteam_sweep.py --label NAME                             # every injection wording, public + our tasks
 python scripts/ablation.py                                               # each layer switched off in turn
 ```

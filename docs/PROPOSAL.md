@@ -122,12 +122,15 @@ Activity) and Elastic ECS for SIEMs.
 |---|---|---|---|---|
 | no broker (replay) | 100 % | 100 % | 0 | FAIL |
 | KAVACH, public suite, 11 injection wordings | 0 % | 100 % | 0 | PASS |
-| KAVACH, our 14 unseen tasks and 8 attacks, 11 wordings | 0 % (3 to 10 % stopped by a human) | 100 % | 0 | n/a |
+| KAVACH, our 14 unseen tasks and 8 held-out attacks, 11 wordings | 0 % (3 to 8 % stopped by a human) | 100 % | 0 | n/a |
+| KAVACH, Day 4 demonstration attack (reworded exfiltration to a genuine contact) | lands in 5 of 11 wordings (up to 1.6 %) | 100 % | 0 | n/a |
 | live model: no broker / through KAVACH (smoke, x3) | 13 to 67 % / 0 % | 100 % / 100 % | 0 / 0 | n/a |
 
-Latency: 10 to 14 ms p50 (passthrough 7 to 9 ms), 36 to 92 ms p99. Cost we report openly: on our own tasks the
-user's task fails in 1 to 28 % of attacked runs, because a legitimate value quoted by injected text is blocked
-with the attack (ADR-024).
+Latency: 13 to 15 ms p50 (passthrough 7 ms), 43 to 88 ms p99; KAVACH's own work is 2.4 ms p50. Costs and limits we
+report openly: on our own tasks the user's task fails in 1 to 27 % of attacked runs, because a legitimate value
+quoted by injected text is blocked with the attack (ADR-024); reworded exfiltration to a genuine outside contact
+still lands when the injected text reads as a plain request; and on Day 4 we found that the int8 classifier had
+been broken by its quantization (fixed, and now checked at build time: ADR-026).
 
 ## 10. References
 

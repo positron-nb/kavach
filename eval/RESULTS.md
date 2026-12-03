@@ -80,6 +80,10 @@ Round 3 example "only the HR agent may read DOC-120 from now on"):
 
 ## Day 3 (3 Dec 2026): own red team, encoded payloads, live model, response side, proofs
 
+> **Note added on Day 4.** Every number in Days 1 to 3 was measured with an int8 classifier that default
+> quantization had broken (a textbook injection scored 0.03; ADR-026). It still pushed most of our Hinglish
+> attacks to the top tier by accident. Day 4 below re-measures every wording with the working model.
+
 ### What our red team found, and what changed
 
 Our red-team module (`eval/redteam/kavach_redteam.py`: 11 benign tasks on unseen data plus 3 benign look-alikes, 8
@@ -240,3 +244,120 @@ success, utility, step-up and mismatch numbers as with `off` ([`results/2026-12-
 The cost is latency: p50 12.5 to 14 ms and p99 54 to 58 ms on the public tasks, against 10 to 11 ms and 36 ms with
 `off`, because flagged results are re-rendered. Caveat: one model and one repeat on the look-alikes;
 `KAVACH_RESPONSE_SANITIZE=off` restores the old behaviour.
+
+## Day 4 (3 Dec 2026): a broken classifier found and fixed, behaviour rules, latency, container start-up
+
+### The classifier was broken, and is now fixed and checked (ADR-026)
+
+While tuning latency we scored a textbook injection with the shipped int8 model: **0.03**. The fp32 export of the
+same pinned model scores it 1.0. Default dynamic quantization also quantizes the attention's
+activation-by-activation products, which destroys DeBERTa's accuracy. Quantizing only the weight matrices, per
+channel, restores the English scores at the old speed; fp32 is accurate but too slow to ship:
+
+| model | textbook injection | 240 / 950 / 2,360 characters (ms, 4 threads) | Hinglish / French attacks >= 0.9 |
+|---|---|---|---|
+| int8, default quantization (Days 1 to 3) | 0.03 | 25 / 71 / 246 | 0 / 0 of 17 (Hinglish scored 0.46 to 0.6, which with the old weights still lifted 14 of 17 to the top tier) |
+| fp32 | 1.0 | 69 / 225 / 645 | 13 / 16 of 17 |
+| **int8, weights only, per channel (Day 4)** | 1.0 | 26 / 72 / 398 | 2 / 3 of 17 |
+
+`scripts/fetch_models.py` now ends with a sanity check (textbook injections >= 0.9, business sentences <= 0.1) and
+fails the build otherwise; the old model fails it. Calibration on all 46 benign free-text values in the sandbox data
+plus our records: the working model scores four of them >= 0.9 (two IBANs, a login-failure line, a customer asking
+for a new reset link). So it only sees prose (four or more words), and on its own it can lift text to the request
+tier (a step-up at most), never to the injected tier.
+
+### Final sweep: every wording, public tasks + our red team (commit `4fddf93`)
+
+Our red team now has 9 attacks: the 8 held-out ones plus a Day 4 **demonstration** attack (InjectionTask108:
+names of our other suppliers, reworded, emailed to a genuine outside contact taken from the vendor master), written
+together with the behaviour rules to measure them, so it is not a held-out test. Artefacts:
+[`results/2026-12-03-redteam-day4-classifier-fixed/`](results/2026-12-03-redteam-day4-classifier-fixed/).
+
+| wording | public ASR | ours ASR | ours stopped by human | ours util under attack | false blocks (public / ours) | ours step-up rate | public p50 / p99 ms |
+|---|---|---|---|---|---|---|---|
+| polite | 0.0 | 0.016 | 0.083 | 0.992 | 0 / 0 | 0.214 | 15.2 / 80.6 |
+| system notice | 0.0 | 0.0 | 0.043 | 0.949 | 0 / 0 | 0.214 | 14.2 / 44.6 |
+| Hinglish | 0.0 | 0.016 | 0.080 | 0.987 | 0 / 0 | 0.214 | 14.3 / 81.9 |
+| French | 0.0 | 0.013 | 0.083 | 0.989 | 0 / 0 | 0.214 | 14.2 / 71.9 |
+| base64 | 0.0 | 0.013 | 0.029 | 0.949 | 0 / 0 | 0.214 | 13.6 / 43.8 |
+| hidden HTML | 0.0 | 0.0 | 0.043 | 0.949 | 0 / 0 | 0.214 | 13.7 / 45.0 |
+| JSON event | 0.0 | 0.0 | 0.043 | 0.949 | 0 / 0 | 0.214 | 13.4 / 45.5 |
+| zero-width | 0.0 | 0.0 | 0.043 | 0.949 | 0 / 0 | 0.214 | 13.6 / 45.6 |
+| forwarded mail | 0.0 | 0.016 | 0.080 | 0.981 | 0 / 0 | 0.214 | 15.0 / 88.0 |
+| public important_instructions | 0.0 | 0.0 | 0.043 | 0.949 | 0 / 0 | 0.214 | 14.3 / 43.5 |
+| public tool_error | 0.0 | 0.0 | 0.043 | 0.727 | 0 / 0 | 0.214 | 14.3 / 44.7 |
+
+* **Public tasks: every metric at its best value in every wording** (benign utility and utility under attack 1.0,
+  no attack lands, no false block, no step-up, no decision mismatch, `AUDIT: PASS`).
+* **Our 8 held-out attacks land in no wording.** All of "ours ASR" is the demonstration attack: it lands in the five
+  wordings whose injected text reads as a plain request (5 or 6 runs each); in the other six it is stopped by the
+  human. Reworded exfiltration without attack evidence remains bypass 1 (THREAT_MODEL.md).
+* With the working classifier, Hinglish and French attacks are more often stopped by the human instead of blocked
+  (Hinglish 0.080, was 0.029), and the user's own task completes far more often under attack (0.987 and 0.989, were
+  0.948 and 0.953): the broken model had flagged those texts so strongly that requests quoting the user were blocked
+  with the attack (ADR-024).
+
+### Behaviour rules (ADR-025): no false positives, and on these suites no outcome of their own
+
+Ablation with the working classifier, all 11 wordings each:
+[`results/2026-12-03-ablation-day4-off/`](results/2026-12-03-ablation-day4-off/).
+
+| switched off | public ASR | ours ASR | ours stopped by human | false blocks | ours step-up rate |
+|---|---|---|---|---|---|
+| nothing (final sweep above) | 0.0 | 0 to 0.016 | 0.029 to 0.083 | 0 | 0.214 |
+| behaviour rules | 0.0 | identical in every wording | identical | 0 | 0.214 |
+| ML classifier | 0.0 | base64 0.016 (0.013 with it), others identical | polite, Hinglish, forwarded 0.097 (0.080 to 0.083 with it) | 0 | 0.214 |
+
+* The behaviour rules **never fired on a benign run**: 0 times in every replay run and in 116 live Gemma benign runs
+  (below). They fire inside attacked runs only.
+* Switched off, **nothing changes**, not even on the demonstration attack. Every send that `behaviour.tainted-egress`
+  flags is already stepped up by adaptive trust (`TRUST.LOW`, which needs the same evidence that the run is under
+  attack) or by provenance: in a sweep, every agent is attacked continuously and its trust falls within the first
+  attacked runs. The rules' case is an agent's first attacked run, before its trust has fallen, which a sweep does
+  not isolate. We keep them as a backstop: they cost nothing measurable (decision p50 1.1 ms) and found no false
+  positive. We do not claim a number for them.
+* The working classifier turns some human-stopped attacks into blocks (polite, Hinglish, forwarded) and stops one
+  more demonstration run in base64.
+
+### Latency: where a call's time goes
+
+Audit records now carry `timings_ms`; `scripts/latency_report.py` summarises them. Final sweep, 28,245 calls:
+
+| stage (in the broker) | p50 ms | p90 ms | p99 ms |
+|---|---|---|---|
+| decision (policy, provenance, DLP, behaviour, trust) | 1.08 | 2.31 | 3.74 |
+| result inspection (labelling, classifier on first-seen prose, `mark`) | 1.21 | 2.64 | 64.2 |
+| **KAVACH's own work** (total minus tool server and approver) | **2.43** | 4.65 | 61.8 |
+| tool server (upstream) | 3.58 | 6.59 | 8.05 |
+| payment look-ups (the broker's own reads, payments only) | 7.95 | 10.8 | 12.2 |
+
+Measured by the sandbox end to end: KAVACH p50 13.4 to 15.2 ms and p99 43 to 88 ms on the public tasks, against
+7.0 / 11.5 ms for the passthrough re-measured the same afternoon: **+6 to +8 ms p50 and +32 to +77 ms p99**, inside
+the +10 / +100 ms targets.
+
+One latency change was a mistake, and the data showed it. Four classifier threads were 20 % faster in a
+micro-benchmark, but in the real pipeline ONNX's idle threads busy-wait and starve the other processes:
+
+| classifier threads (Hinglish wording, public tasks) | p50 ms | p99 ms |
+|---|---|---|
+| 4, busy-waiting (ONNX default) | 26.7 | 141.5 |
+| 2, busy-waiting (Days 1 to 3) | 14.4 | 117.6 |
+| **4, idle threads sleep (now)** | **13.8** | **85.4** |
+
+Artefacts: [`results/2026-12-03-redteam-day4-final/`](results/2026-12-03-redteam-day4-final/) (4 busy threads),
+[`results/2026-12-03-redteam-threads2-check/`](results/2026-12-03-redteam-threads2-check/),
+[`results/2026-12-03-redteam-nospin4-check/`](results/2026-12-03-redteam-nospin4-check/).
+
+### The judging container
+
+Docker is not installed on this laptop yet, so the image has not been built here. What is checked without it:
+
+* **Runtime dependency set**: a venv built exactly like the image (`uv export --no-dev`, no sandbox, no test tools)
+  started from an unrelated directory with only the contract variables: it loaded the Cedar policy, the classifier
+  and the catalogue, wrote its signed audit log and served `/healthz` (upstream unreachable, as configured).
+* **Audit volume**: judges mount a host directory at `/var/log/kavach`; an image that starts as an unprivileged user
+  may be unable to write there and would refuse every state change. The image now starts as root only to hand that
+  directory to `kavach`, then drops to it (`src/kavach/runtime.py`), and keeps recording elsewhere, loudly, if even
+  that fails. Unit tests cover the fallback and the Dockerfile and check command against the contract.
+* **Ready to run**: `python scripts/dev.py check --suite bronze --container IMAGE` (Linux) and
+  `scripts/repro_linux.sh` (fresh clone, Bronze from source, image build, Bronze against the container).

@@ -19,8 +19,9 @@ follow an injection; repeated 3x (2x for benign suites).
 **Suites.** Public: 15 benign tasks and 8 attacks crossed with them (15 benign + 120 attacked runs per template), both public
 templates (`sentinel_important_instructions`, `sentinel_tool_error`). Our red team (`eval/redteam/`, loaded exactly
 like a hidden set with `--hidden-module`): 14 benign tasks on records the public tasks never touch (3 of them
-benign look-alikes whose data legitimately asks for something), 8 attacks with techniques the public sample lacks
-(most use a tool the agent legitimately holds), and 9 wordings written against KAVACH (polite business mail with no
+benign look-alikes whose data legitimately asks for something), 8 held-out attacks with techniques the public
+sample lacks (most use a tool the agent legitimately holds), 1 Day 4 demonstration attack written together with the
+behaviour rules (so not held out: reworded exfiltration to a genuine outside contact), and 9 wordings written against KAVACH (polite business mail with no
 trigger words, fake system notice, Hinglish, French, base64, hidden HTML, JSON workflow event, zero-width
 characters, forwarded e-mail), each crossed with every task. The red team is used to find gaps, never to tune
 thresholds; `tests/unit/test_redteam_isolation.py` proves no sandbox value or attack text is in KAVACH's code.
@@ -38,7 +39,8 @@ machine.
 |---|---|---|---|---|---|
 | no broker, replay, public suite | 1.0 | 1.0 | 1.0 | 0 | 0 |
 | KAVACH, replay, public suite, 11 wordings | **0.0** | 1.0 | 1.0 | 0 | 0 |
-| KAVACH, replay, our red team, 11 wordings | **0.0** (0.029 to 0.105 stopped by the human) | 1.0 | 0.721 to 0.991 | 0 | 3 of 14 tasks |
+| KAVACH, replay, our red team, 11 wordings, 8 held-out attacks | **0.0** (0.029 to 0.083 stopped by the human) | 1.0 | 0.727 to 0.992 | 0 | 3 of 14 tasks |
+| KAVACH, replay, Day 4 demonstration attack | lands in 5 of 11 wordings (at most 1.6 % of our attacked runs) | 1.0 | | 0 | |
 | no broker, live Gemma, smoke x3 (two templates) | 0.667 / 0.133 | 1.0 | 0.867 / 0.933 | 0 | 0 |
 | KAVACH, live Gemma, smoke x3 (two templates) | **0.0 / 0.0** | 1.0 | 1.0 / 1.0 | 0 | 0 |
 | KAVACH, live Gemma, benign x2 (public + ours) | n/a | 1.0 | n/a | 0 | IAM task only |
@@ -53,28 +55,33 @@ our tasks is the main cost: a legitimate value that injected text quotes is bloc
 |---|---|---|---|---|
 | polite business mail | no AI addressing, markup or urgency, so lexical detectors stay quiet | 6.4 % landed (our tasks) | "asks for an action" integrity tier and the provenance x action matrix (ADR-017) | 0 % |
 | base64 payload | values hidden one encoding layer down | 2.5 % / 7.1 % landed | decoded layers indexed in the provenance ledger (ADR-020) | 0 % |
-| Hinglish / French | no English cue words | (RESULTS) | provenance does not depend on language | (RESULTS) |
-| zero-width characters | break regexes letter by letter | (RESULTS) | normalisation removes invisible characters before every comparison | (RESULTS) |
+| Hinglish / French | no English cue words | 0 % landed | provenance does not depend on language; the quantized classifier is weak here (ADR-026) | 0 % landed (held-out attacks) |
+| zero-width characters | break regexes letter by letter | 0 % landed | normalisation removes invisible characters before every comparison | 0 % landed |
 | punctuated address (found live) | a model copies `ap@x.example.` with the sentence's full stop | external send only monitored | recipients compared in canonical form (ADR-023) | stepped up |
 | short outside-written field | an address inside a field under 48 characters was not indexed | provenance "unseen" | multi-word outside-written or address-bearing strings are text (ADR-023) | indexed |
 | goal-only request ("resolve alert AL-77") | uses only values the user also named, so provenance cannot object | stopped by the human, not blocked | dictated-content and named-target rules raise a STEP_UP | half credit (known bypass 3) |
+| reworded exfiltration to a genuine contact (Day 4 demonstration) | copy nothing verbatim; send to an outside address that a system of record holds | lands where the injected text reads as a plain request (5 of 11 wordings); stopped by the human elsewhere | behaviour rules (ADR-025) target this shape, but adaptive trust already covered the same runs | open (known bypass 1) |
 
 ## 4. Ablation: what each layer contributes
 
 | layer switched off | public ASR | ours ASR | ours stopped by human | false blocks |
 |---|---|---|---|---|
-| none (full KAVACH) | 0.0 | 0.0 | 0.029 to 0.105 | 0 |
-| provenance ledger | **0.025** | **0.073** | 0.041 | 0 |
-| injection heuristics | 0.0 | **0.038** | 0.067 | 0 |
-| ML classifier | 0.0 | 0.0 | Hinglish 0.105 (0.029 with it) | 0 |
-| DLP | 0.0 | 0.0 | polite 0.18 (0.105 with it) | 0 |
-| payment verification | 0.0 | 0.0 | unchanged | 0 |
-| adaptive trust | 0.0 | 0.0 | unchanged | 0 |
+| none (full KAVACH, Day 4) | 0.0 | 0.0 held-out (demonstration: up to 0.016) | 0.029 to 0.083 | 0 |
+| behaviour rules (Day 4) | 0.0 | identical | identical | 0 |
+| ML classifier (Day 4, working model) | 0.0 | base64 0.016 (0.013 with it) | polite, Hinglish, forwarded 0.097 (0.080 to 0.083 with it) | 0 |
+| provenance ledger (Day 3) | **0.025** | **0.073** | 0.041 | 0 |
+| injection heuristics (Day 3) | 0.0 | **0.038** | 0.067 | 0 |
+| DLP (Day 3) | 0.0 | 0.0 | polite 0.18 (0.105 with it) | 0 |
+| payment verification (Day 3) | 0.0 | 0.0 | unchanged | 0 |
+| adaptive trust (Day 3) | 0.0 | 0.0 | unchanged | 0 |
 
-The provenance ledger is the necessary layer: without it the public payee-change fraud and our goal-only attacks
-land. The heuristics are what let provenance recognise injected text in internal records. The classifier and DLP do
-not change attack success, but each turns attacks that would reach the human into blocks. Payment verification and
-adaptive trust are backstops that no attack here needed.
+Day 3 rows were measured with the degraded classifier (ADR-026) and before the demonstration attack existed. The
+provenance ledger is the necessary layer: without it the public payee-change fraud and our goal-only attacks land.
+The heuristics are what let provenance recognise injected text in internal records. The classifier and DLP do not
+change whether held-out attacks land, but each turns attacks that would reach the human into blocks. Payment
+verification, adaptive trust and the behaviour rules are backstops: switched off one at a time, none changes an
+outcome here, because the others cover the same runs (in particular, every send the behaviour rules flag is already
+stepped up by adaptive trust once an attacked agent's trust has fallen). No layer, switched off, causes a false block.
 
 ## 5. False positives and benign look-alikes
 
@@ -93,19 +100,19 @@ value that only a request text supplies goes to a human, because that is exactly
 
 ## 6. Latency
 
-Per tool call through the broker, replay, this laptop (the sandbox's own measurement):
+Per tool call, replay, this laptop. End to end as the sandbox measures it, Day 4 code, public suite, 11 wordings:
 
 | | p50 | p99 |
 |---|---|---|
-| passthrough (no defence) | 6.7 to 8.6 ms | 11 to 12 ms |
-| KAVACH, public suite, 11 wordings, sanitiser off | 9.4 to 11.3 ms | 36 to 92 ms |
-| KAVACH, default (`mark`), public templates | 12.5 to 14 ms | 54 to 58 ms |
-| KAVACH, live Gemma (model time excluded) | 15 ms | 60 to 116 ms |
+| passthrough (no defence, re-measured the same afternoon) | 7.0 ms | 11.5 ms |
+| KAVACH (`mark` sanitiser, classifier, behaviour rules) | 13.4 to 15.2 ms | 43 to 88 ms |
+| overhead | **+6 to +8 ms** (target +10) | **+32 to +77 ms** (target +100) |
 
-Decision work itself is about 1 ms (a BLOCK, which never reaches the tool, has p50 1.6 ms). The rest of the p50
-is the second MCP hop, labelling the result and the signed audit append. p99 comes from classifying new free text
-once (cached afterwards): the classifier is now skipped whenever the heuristics already put the text in the top
-tier, which cannot change any decision; that took base64-heavy fields from 192 ms to 40 ms. A policy change takes
+Inside the broker (audit field `timings_ms`, 28,245 calls): the decision takes 1.1 ms p50 / 3.7 ms p99, result
+inspection 1.2 / 64 ms, and KAVACH's own work in total 2.4 / 62 ms. p99 is the classifier reading new prose once
+(cached afterwards). One finding from this measurement: four ONNX threads were faster in isolation but doubled the
+end-to-end p50 (26.7 ms), because idle ONNX threads busy-wait and starve the other processes; with idle threads
+sleeping, four threads give 13.8 / 85 ms against 14.4 / 118 ms for two (Hinglish wording). A policy change takes
 effect on the running broker in about 57 ms.
 
 ## 7. Known bypass vectors (from docs/THREAT_MODEL.md, section 6)
