@@ -112,7 +112,8 @@ def container_command(image: str, out: Path) -> list[str]:
 
     Only the four SENTINEL_* variables, the catalogue mounted read-only, and a host directory at the documented audit
     path. Host networking lets it reach the tool server on 127.0.0.1 and serve :8200 like the broker it replaces;
-    --cpus/--memory are the judging limits.
+    --cpus/--memory are the judging limits (4 vCPUs, 8 GB), capped at what the machine has (Docker refuses more
+    CPUs than exist, and a private repository's CI runner has 2).
     """
     audit_dir = out / "audit"
     audit_dir.mkdir(parents=True, exist_ok=True)
@@ -125,7 +126,7 @@ def container_command(image: str, out: Path) -> list[str]:
         "--network",
         "host",
         "--cpus",
-        "4",
+        str(min(4, os.cpu_count() or 1)),
         "--memory",
         "8g",
         "-e",

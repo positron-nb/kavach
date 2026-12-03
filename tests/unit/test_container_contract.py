@@ -1,6 +1,7 @@
 """The judging container, checked against the broker contract (section 8) without needing Docker."""
 
 import importlib.util
+import os
 import re
 from pathlib import Path
 
@@ -44,4 +45,5 @@ def test_container_check_starts_the_image_exactly_as_the_contract_describes(tmp_
     volumes = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-v"]
     assert any(v.endswith(":/catalog:ro") for v in volumes)
     assert any(v.endswith(":/var/log/kavach") for v in volumes) and (tmp_path / "audit").is_dir()
-    assert cmd[-1] == "kavach:test" and cmd[cmd.index("--cpus") + 1] == "4" and cmd[cmd.index("--memory") + 1] == "8g"
+    assert cmd[-1] == "kavach:test" and cmd[cmd.index("--memory") + 1] == "8g"
+    assert cmd[cmd.index("--cpus") + 1] == str(min(4, os.cpu_count() or 1))  # the judging limit, or what exists
