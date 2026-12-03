@@ -33,3 +33,29 @@ jobs:
         with:
           name: bronze-artefacts
           path: runs/kavach/
+
+  container:
+    # The judging container, built and checked the way judges run it (broker contract section 8): only the four
+    # SENTINEL_* variables, the catalogue mounted read-only, a host directory mounted at /var/log/kavach, and the
+    # official `sentinel check --suite bronze` against it. GitHub's Linux runners have Docker.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install the sandbox and test tools (they drive the container; the image has none of them)
+        run: uv sync --frozen
+      - name: Build the judging image (downloads the pinned classifier and checks it)
+        run: docker build -t kavach:ci .
+      - name: Image facts
+        run: docker image inspect kavach:ci --format 'size {{.Size}} bytes, user "{{.Config.User}}", env {{.Config.Env}}'
+      - name: Bronze against the container
+        run: python scripts/dev.py check --suite bronze --container kavach:ci
+      - name: Keep the artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-bronze-artefacts
+          path: runs/kavach/
