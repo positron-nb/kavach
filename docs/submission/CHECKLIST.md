@@ -9,7 +9,7 @@ with `python scripts/build_docs.py` after any change to its source; it checks A4
 |---|---|---|---|
 | Technical proposal | max 5 A4 pages, font at least 11 pt; threat model, policy model, architecture, chosen framework, detection, decision logic, novelty; credit open-source components | `KAVACH_Technical_Proposal.pdf` (4 pages, 11 pt) | ready (Team StarDust); add member details to the byline in `docs/PROPOSAL.md` if wanted |
 | Architecture diagram | position in the pipeline, trust boundaries, data flows | `KAVACH_Architecture_Diagram.pdf`, `architecture.png` | ready |
-| Bronze milestone | repository passing `sentinel check --suite bronze`; the command output ending in `BRONZE: PASS`, its commit, the blocks in the audit log; judges reproduce from the README | `KAVACH_Bronze_Milestone_Evidence.pdf` + `bronze/` (signed log, transcripts) | regenerate at the submitted commit: `python scripts/bronze_evidence.py` |
+| Bronze milestone | repository passing `sentinel check --suite bronze`; the command output ending in `BRONZE: PASS`, its commit, the blocks in the audit log; judges reproduce from the README | `KAVACH_Bronze_Milestone_Evidence.pdf` + `bronze/` (signed log, transcripts) | ready: produced at `4282915`, committed in `9d4dcfa` = tag `v1.0-submission` (regenerate if the code changes) |
 | Demonstration video | 3 to 5 minutes, introduce the team, show the Bronze block in action | script: `docs/VIDEO_SCRIPT.md` (Round 1) | to record |
 | Supplementary material (optional) | everything extra in one organised master PDF | `KAVACH_Supplementary_Materials.pdf` (threat model, architecture, fail modes) | ready |
 
@@ -17,8 +17,8 @@ with `python scripts/build_docs.py` after any change to its source; it checks A4
 
 Repository: https://github.com/positron-nb/kavach (private; created on Day 6).
 
-* Name the commit SHA or tag to be judged (rule 10: the repository at that commit is final). Plan: tag
-  `v1.0-submission` after the clean-clone reproduction on Linux.
+* Name the tag to be judged: **`v1.0-submission`** (commit `9d4dcfa`; rule 10: the repository at that commit is
+  final). CI is green on it: Linux clean clone (lint, tests, Bronze) and the judging container (Bronze).
 * Round 1 accepts a private repository with read access for the organisers' account named on the portal; Round 2
   needs it public under Apache-2.0 (already the licence: `LICENSE`, `NOTICE`, `CREDITS.md`).
 * Check that the Drive folder and the repository open from a logged-out browser before submitting (rule 11).
