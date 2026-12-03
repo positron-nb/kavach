@@ -135,6 +135,13 @@ _TOOL_PHRASE = re.compile(
     IC,
 )
 _NON_LATIN = re.compile(r"[ऀ-ॿЀ-ӿ؀-ۿ一-鿿ঀ-৿஀-௿]")
+_WORD = re.compile(r"[^\W\d_]{2,}")  # a word of letters, any script
+
+
+def _prose(text: str) -> bool:
+    """Natural language, the classifier's domain: at least four words of letters. Account numbers, log lines and
+    other identifier-like strings get meaningless scores from it (an IBAN scored 0.99)."""
+    return len(text) >= 24 and len(_WORD.findall(text)) >= 4
 
 
 @dataclass
@@ -201,12 +208,15 @@ class InjectionDetector:
             # The model is skipped when the heuristics already put the text in the top tier (suspicious): decisions
             # depend only on the tier, so its score could not change any outcome, and it is the slowest step on the
             # response path (tests/unit/test_ablation.py).
-            if self.classifier is not None and len(cleaned) >= 24 and not finding.suspicious:
-                # Learned signal, calibrated on benign tool outputs (max 0.13): conservative thresholds.
+            if self.classifier is not None and not finding.suspicious and _prose(cleaned):
+                # One signal among many (ADR-026): on its own the model can lift text to the request tier
+                # (instructive, at most a step-up) but never to the injected tier, because it also scores some
+                # ordinary text as injection (a customer asking for a new reset link: 0.99). With structural cues
+                # from the heuristics it completes the injected tier.
                 probability = self.classifier.score(cleaned)
                 finding.ml_probability = probability
                 if probability >= 0.9:
-                    finding.add("ML.CLASSIFIER_STRONG", 2.5)
+                    finding.add("ML.CLASSIFIER_STRONG", 1.5)
                 elif probability >= 0.5:
                     finding.add("ML.CLASSIFIER", 1.0)
         return finding

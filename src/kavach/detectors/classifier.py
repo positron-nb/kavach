@@ -36,6 +36,9 @@ class InjectionClassifier:
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads
         options.inter_op_num_threads = 1
+        # Idle worker threads sleep instead of busy-waiting. Spinning threads starve the other processes on the box:
+        # with 4 spinning threads the sweep's p50 doubled (26.7 ms vs 13.8 ms without spinning; eval/RESULTS.md).
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         self.session = ort.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
         self.tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))

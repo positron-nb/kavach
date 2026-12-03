@@ -97,7 +97,8 @@ ABLATABLE = ("classifier", "heuristics", "provenance", "dlp", "payment", "trust"
 
 
 def default_classifier_threads() -> int:
-    """Up to 4 threads (the judging box has 4 vCPUs): about 20 % faster than 2 on a first-seen result."""
+    """Up to 4 threads (the judging box has 4 vCPUs). With idle threads sleeping (kavach.detectors.classifier),
+    4 threads cut the sweep's p99 from 118 to 85 ms against 2 (Hinglish wording, eval/RESULTS.md)."""
     try:
         available = len(os.sched_getaffinity(0))  # type: ignore[attr-defined]  (Linux)
     except AttributeError:

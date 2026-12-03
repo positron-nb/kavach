@@ -40,6 +40,7 @@ the tool server's credential. Request path per call:
 | L3 provenance | each argument looked up in the run's ledger (section 4) |
 | L5 detectors | structural injection heuristics (language-agnostic cues), an int8 ONNX classifier as a minor signal, DLP fingerprints of what the run read from Confidential/Restricted resources |
 | BR business rules | payments checked against the invoice and the vendor master through the broker's own read calls |
+| L6 behaviour | what the run has done so far: retries at a destination already blocked as an attack, outside sends from a run under attack that holds sensitive data (reworded exfiltration), outside-email volume, bulk sensitive reads; at most a step-up, limits in policy |
 | L7 decide | forcing signals (BLOCK > STEP_UP > MONITOR), adaptive trust, a printable risk score, explanation |
 | L8 audit | one signed record per decision and per policy reload |
 
