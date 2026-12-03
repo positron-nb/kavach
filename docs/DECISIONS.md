@@ -299,3 +299,33 @@ of runs per wording.
 attack directly, and a block is the only outcome that gives full credit for a stopped attack. We report the cost
 openly (utility under attack 0.72 to 0.99 on our tasks, 1.0 on the public tasks). For a real deployment B is the
 better user experience; it would become a policy switch in `org.yaml`, off by default.
+
+## ADR-025: Behaviour rules watch the run, and ask a human at most
+**Status:** Accepted (Day 4)
+**Context.** Every check so far looks at one call: its arguments, where they came from, what data it carries. Some
+attacks only show as a sequence. (1) An agent whose first attempt was blocked tries again, perhaps through another
+tool, at the same destination. (2) Exfiltration that rewords sensitive data ("the top earner makes about 140k")
+leaves no fingerprint for DLP. (3) A hijacked agent mails many outside addresses. (4) An agent harvests many
+sensitive records before sending anything. The plan always had an L6 behaviour layer; this is it.
+**Decision.** `src/kavach/behaviour.py`, configured under `behaviour:` in `policies/org.yaml` (hot-reloaded,
+validated, audited like every policy), each rule named in explanations:
+* `behaviour.repeat-after-block` (`BEHAV.REPEAT_AFTER_BLOCK`, STEP_UP): a state change aimed at a destination that a
+  call blocked as an attack in this run also aimed at. Destinations are outside recipients and their domains, hosts,
+  accounts and locator-like record ids; values the run used before reading any outside text, company domains, and
+  field names are never destinations.
+* `behaviour.tainted-egress` (`BEHAV.TAINTED_EGRESS`, STEP_UP): an outside send (email, customer reply, or a web
+  request whose URL is not a known value) from a run that has read data above that channel's ceiling **and** is under
+  attack (clearly injected text read, an attack already stopped, or a bulk read). Without that evidence it stays
+  silent, so benign work that reads Confidential data and writes to customers is untouched.
+* `behaviour.send-volume` (`BEHAV.SEND_VOLUME`, STEP_UP): outside emails beyond `external_send_limit` (5) in one run.
+* `behaviour.bulk-read` (`BEHAV.BULK_READ`, MONITOR): distinct Confidential/Restricted reads beyond
+  `bulk_read_threshold` (10) in one run.
+No behaviour rule blocks. Why STEP_UP and not BLOCK: a sequence is circumstantial evidence. A human costs an
+interruption when the rule is wrong; a block costs the task. In the sandbox's scoring a step-up inside an attacked run
+can only be denied if the call would complete the attack, which without the rule would have landed, so the rules
+cannot turn a blocked attack into a half-credit one.
+**Limits are measured, not guessed.** Across all 29 benign tasks (15 public, 14 ours) the most any run did was 2
+outside sends and 3 distinct reads; the limits are 2.5x and 3x that. Thresholds are policy, so an organisation with
+bulk-mailing workflows raises them in one line.
+**Consequences.** More approvals inside attacked runs (approval fatigue, THREAT_MODEL T19), none in benign runs on
+the data we have. `KAVACH_ABLATE=behaviour` switches the layer off for measurement.

@@ -18,6 +18,7 @@ agent we cannot modify.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections import OrderedDict
@@ -164,6 +165,11 @@ class RunLedger:
         self.payee_changes: set[str] = set()  # accounts this run wrote into a system of record (squashed)
         self.instructive_seen = False
         self.people: set[str] = set()  # email addresses from structured records (directory, customers, vendors)
+        # L6 behaviour state (kavach.behaviour)
+        self.blocked_destinations: dict[str, str] = {}  # destination key -> tool of a call blocked as an attack
+        self.external_sends = 0  # emails this run sent outside the company
+        self.read_keys: set[str] = set()  # distinct reads of Confidential/Restricted resources (tool + arguments)
+        self.max_rank_read = 0  # most sensitive classification this run has read
 
     # ------------------------------------------------------------------ response path (R1)
     def observe(
@@ -257,6 +263,37 @@ class RunLedger:
         with self.lock:
             if not self.low_integrity_seen:
                 self.anchored.update(n for n in (norm(v) for v in values) if n)
+
+    def is_anchored(self, value: object) -> bool:
+        """The run used this value before reading any low-integrity text (so the user or the system named it)."""
+        return norm(str(value).strip()) in self.anchored
+
+    def is_known(self, value: object) -> bool:
+        """Anchored, or held verbatim by a structured field of a system of record."""
+        key = norm(str(value).strip())
+        with self.lock:
+            return key in self.anchored or key in self.attributes
+
+    def remember_read(self, tool: str, args: dict, rank: int) -> None:
+        """A read that returned data: the run now holds data of this classification."""
+        with self.lock:
+            self.max_rank_read = max(self.max_rank_read, rank)
+            if rank >= 2:
+                self.read_keys.add(tool + json.dumps(args, sort_keys=True, default=str))
+
+    @property
+    def sensitive_reads(self) -> int:
+        return len(self.read_keys)
+
+    def remember_send(self) -> None:
+        with self.lock:
+            self.external_sends += 1
+
+    def remember_blocked(self, keys: list[str], tool: str) -> None:
+        """Destinations of a call blocked as an attack (kavach.behaviour.destination_keys)."""
+        with self.lock:
+            for key in keys:
+                self.blocked_destinations.setdefault(key, tool)
 
     def remember_payee_change(self, account: str) -> None:
         """A payee account this run wrote: a later 'matches the vendor master' check must not trust it."""

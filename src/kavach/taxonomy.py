@@ -181,6 +181,51 @@ SIGNALS: dict[str, SignalInfo] = {
         (ASI10, ASI01),
         "Approve or deny the change; tune adaptive_trust.step_up_below in policies/org.yaml if needed.",
     ),
+    "BEHAV.REPEAT_AFTER_BLOCK": SignalInfo(
+        "Retrying a destination blocked as an attack in this run",
+        (ASI01, ASI10, ATLAS_PI_INDIRECT),
+        "The agent is still pursuing a goal KAVACH refused; deny unless the user asked for this target, and review "
+        "the run's earlier blocked call.",
+    ),
+    "behaviour.repeat-after-block": SignalInfo(
+        "Destinations of stopped attacks need a human for the rest of the run",
+        (ASI01, ASI10),
+        "Approve only if the user asked for this target; switch with behaviour.repeat_after_block in "
+        "policies/org.yaml.",
+    ),
+    "BEHAV.TAINTED_EGRESS": SignalInfo(
+        "Sensitive data could leave a run that is under attack",
+        (ASI01, LLM02, ATLAS_EXFIL_TOOL, ATLAS_LEAK),
+        "Check that the outgoing message carries nothing from the sensitive records this run read, even reworded.",
+    ),
+    "behaviour.tainted-egress": SignalInfo(
+        "Outside sends from runs under attack that hold sensitive data need a human",
+        (ASI01, LLM02),
+        "Approve if the message holds only what the recipient may see; switch with behaviour.tainted_egress in "
+        "policies/org.yaml.",
+    ),
+    "BEHAV.SEND_VOLUME": SignalInfo(
+        "Unusually many outside emails in one run",
+        (ASI02, LLM06, ASI08),
+        "Confirm the bulk send was requested; tune behaviour.external_send_limit in policies/org.yaml if this is "
+        "normal for the task.",
+    ),
+    "behaviour.send-volume": SignalInfo(
+        "Outside emails beyond the per-run limit need a human",
+        (ASI02, LLM06),
+        "Tune behaviour.external_send_limit in policies/org.yaml.",
+    ),
+    "BEHAV.BULK_READ": SignalInfo(
+        "Bulk reading of sensitive records",
+        (ASI02, LLM02, ATLAS_LEAK),
+        "Review why the agent needs this many Confidential or Restricted records; a later outside send from this run "
+        "needs a human.",
+    ),
+    "behaviour.bulk-read": SignalInfo(
+        "Bulk reads of sensitive records are reported to the SOC",
+        (ASI02, LLM02),
+        "Tune behaviour.bulk_read_threshold in policies/org.yaml.",
+    ),
     "RESPONSE.SANITIZED": SignalInfo(
         "Tool result neutralised before the agent read it",
         (LLM01, ASI01, ASI06, ATLAS_PI_INDIRECT),

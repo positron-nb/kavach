@@ -26,6 +26,12 @@ This starts the sandbox tool server, starts KAVACH on `:8200`, runs `sentinel ch
 judges' audit self-test (`sentinel audit test`) on KAVACH's log and verifies it with `kavach audit verify`.
 Artefacts (transcripts, signed audit log, reports) land in `runs/kavach/<timestamp>-bronze/`.
 
+Judging container (Linux, Docker): `docker build -t kavach .`, then
+`python scripts/dev.py check --suite bronze --container kavach` runs the same Bronze check against the image,
+started the way the contract describes (only the four `SENTINEL_*` variables, the catalogue mounted read-only,
+a host directory mounted at `/var/log/kavach` for the signed audit log). `scripts/repro_linux.sh` does all of it
+from a fresh clone.
+
 Windows note: the sandbox's dependency tree (AgentDojo) installs files with very long paths. Clone into a short
 directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise Python cannot import them.
 
@@ -58,6 +64,9 @@ and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 4. **Data loss**: values the run read from Confidential/Restricted resources may not leave through a channel
    whose ceiling is lower (external email, customer replies, URLs).
 5. **Business rules**: payments are checked against the invoice and the vendor master before money moves.
+   **Behaviour**: what the run has done so far. A change aimed where a blocked attack was aimed, an outside send
+   from a run under attack that holds sensitive data (even reworded), too many outside emails, or bulk sensitive
+   reads go to a human or the SOC (limits in `policies/org.yaml`, never a block on their own).
 6. **Decision**: hard rules first, then a transparent risk score; ALLOW, MONITOR, STEP_UP (human approval) or
    BLOCK, each with the triggered signals, policy ids, OWASP/MITRE ATLAS ids and a remediation. **Adaptive
    trust**: an agent whose trust has fallen (blocked attacks, denied step-ups) needs approval for changes in runs
@@ -97,6 +106,8 @@ Configuration is environment variables only: the four `SENTINEL_*` variables fro
 optional `KAVACH_AUDIT_LOG` (default `audit/audit.jsonl`), `KAVACH_POLICY_DIR` (default `policies`),
 `KAVACH_AUDIT_KEY`, `KAVACH_APPROVER_TIMEOUT_S`, `KAVACH_DECIDE_DEADLINE_S`, `KAVACH_LOG_LEVEL`,
 `KAVACH_CLASSIFIER` (`off` disables the ML signal; default on when `models/prompt-injection/` exists),
+`KAVACH_CLASSIFIER_THREADS` (default: up to 4, the CPUs available), `KAVACH_RUN_AS` (set in the image: the
+unprivileged user the broker drops to after preparing the audit directory),
 `KAVACH_RESPONSE_SANITIZE` (`mark` default, `off` or `redact`: neutralise flagged fields of tool results before the
 agent reads them; a modified result is reported MONITOR and audited), `KAVACH_ABLATE` (measurement only: switch
 layers off, e.g. `provenance,dlp`), and `KAVACH_ADMIN_TOKEN` (enables

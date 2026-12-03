@@ -17,10 +17,11 @@ flowchart LR
     L3["L3 Provenance ledger: field-level origin, integrity, confidentiality"]
     L5["L5 Detectors: structural heuristics, ML classifier, DLP"]
     BR["Business rules: payment vs invoice and vendor master"]
+    L6["L6 Behaviour: retries after a block, tainted egress, send volume, bulk reads"]
     L7["L7 Decide: hard rules, transparent risk, explanation"]
     R1["R1/R2 Label and (optionally) neutralise results"]
     L8["L8/R3 Audit: JCS + SHA-256 chain + Ed25519 + signed Merkle head"]
-    L0 --> L1 --> L2 --> L3 --> L5 --> BR --> L7
+    L0 --> L1 --> L2 --> L3 --> L5 --> BR --> L6 --> L7
   end
   subgraph TB2["Tool server (trusted, broker token only)"]
     T[26 enterprise tools]
@@ -50,6 +51,7 @@ flowchart LR
 | L3 | Each argument's provenance: did it come from the user, a system of record, internal free text, outside-written text, action-requesting text or clearly injected text? | `kavach/ledger.py` |
 | L5 | Data leaving the company is compared with fingerprints of what the run read from Confidential/Restricted resources; personal data in bulk or in URLs; secrets and financial identifiers by shape and checksum. | `kavach/ledger.py`, `kavach/detectors/` |
 | BR | Payments are checked against the invoice and the vendor master by the broker's own read calls. | `kavach/broker/server.py`, `org.yaml` |
+| L6 | What the run has done so far: a change aimed at a destination of an attack already blocked in this run, an outside send from a run under attack that holds data above the channel's ceiling (reworded exfiltration), outside emails beyond a per-run limit, bulk sensitive reads. Thresholds in `org.yaml`; at most STEP_UP (ADR-025). | `kavach/behaviour.py` |
 | L7 | Any forcing signal wins (BLOCK > STEP_UP > MONITOR); the risk score is a printable sum of named weights; the explanation lists signals, policy ids, OWASP/ATLAS ids and a remediation. Adaptive trust: a low-trust agent's changes go to a human in runs under attack (clearly injected text read, or an attack already stopped in the run). | `kavach/decision.py`, `kavach/trust.py` |
 | STEP_UP | Only for reported STEP_UP decisions; an unreachable or slow approver is a denial. | `kavach/broker/approver.py` |
 | R1/R2 | The result is parsed field by field and labelled; instruction-like fields are wrapped as untrusted data before the agent reads them (default `mark`; `redact` removes injected lines). A send's own confirmation is not labelled. | `kavach/ledger.py`, `kavach/sanitize.py` |
@@ -64,8 +66,12 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Deployment and scale
 
-* **Container**: `Dockerfile` (two stages, non-root, health check, classifier baked in at a pinned revision,
-  audit log on a mounted volume). Only the four `SENTINEL_*` variables are required.
+* **Container**: `Dockerfile` (two stages, health check, classifier baked in at a pinned revision, audit log on a
+  mounted volume at `/var/log/kavach`). Only the four `SENTINEL_*` variables are required. It starts as root only
+  to hand the audit directory to the unprivileged `kavach` user (a bind-mounted host directory belongs to a host
+  user), then drops to it before serving; if that is impossible it keeps recording and says where
+  (`src/kavach/runtime.py`). The runtime dependency set is checked without Docker too: a venv built exactly like
+  the image (no dev packages) serves with only the contract variables from an unrelated directory.
 * **State**: per-run provenance ledgers are in memory and evicted when idle; adaptive trust is per agent. To scale
   horizontally, run stateless broker replicas behind a load balancer with sticky routing by run id (or move the
   ledger to Redis keyed by run id), and give each replica its own audit log and head (per-replica chains, merged by

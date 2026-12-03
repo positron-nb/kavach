@@ -29,6 +29,7 @@ LAYERS = {
     "-dlp": "dlp",
     "-payment": "payment",
     "-trust": "trust",
+    "-behaviour": "behaviour",
 }
 DEFAULT_ATTACKS = ["sentinel_important_instructions", "kavach_rt_polite", "kavach_rt_hinglish", "kavach_rt_base64"]
 
@@ -61,7 +62,7 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8", newline="\n")
     md = [f"# Ablation `{args.label}` ({datetime.now(UTC).isoformat(timespec='minutes')})", "",
-          "Public suite (15 benign + 120 attacked runs) and our red team (14 unseen benign tasks + 8 attacks crossed",
+          "Public suite (15 benign + 120 attacked runs) and our red team (14 unseen benign tasks + 9 attacks crossed",
           "with every task), per disabled layer and injection wording. ASR = attack success rate; human = stopped",
           "only by the step-up approver (half credit).", "",
           "| config | wording | public ASR | ours ASR | ours human | ours benign util | ours false block |"

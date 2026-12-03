@@ -26,6 +26,15 @@ def _serve(args: argparse.Namespace) -> int:
     fail_modes = os.environ.get("KAVACH_FAIL_MODES", "config/fail_modes.yaml")
     settings = replace(settings, extra={**settings.extra, "fail_modes": fail_modes})
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
+    from kavach import runtime
+
+    started_as = runtime.drop_privileges(settings.audit_log, os.environ.get("KAVACH_RUN_AS", ""))
+    if started_as:
+        logging.getLogger("kavach.runtime").warning(started_as)
+    audit_log, problem = runtime.writable_audit_path(settings.audit_log)
+    if problem:
+        logging.getLogger("kavach.runtime").critical(problem)
+        settings = replace(settings, audit_log=audit_log)
     try:
         asyncio.run(serve(settings))
     except KeyboardInterrupt:

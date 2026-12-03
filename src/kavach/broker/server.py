@@ -62,6 +62,10 @@ STEER = (
 )
 
 
+def _ms(since: float) -> float:
+    return round((time.perf_counter() - since) * 1000, 2)
+
+
 def _preview(text: str, limit: int = 160) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -242,39 +246,56 @@ class Broker:
         if not self.audit_ok and sem.state_changing:
             verdict = self._forced(call, "FAILMODE.AUDIT_UNAVAILABLE", "the audit trail cannot be written")
             return self._finish(call, identity, verdict, started, executed=False)
+        timings: dict[str, float] = {}  # where this call's time went (audit field timings_ms)
         payments_checked = "payment" not in self.settings.ablate
         if payments_checked and sem.money_movement and bundle.profile(call.agent).grant(tool, sem.action) != "deny":
+            mark = time.perf_counter()
             call.facts["payment"] = await self._verify_payment(call)
+            timings["payment_lookup"] = _ms(mark)
         call.facts["trust"] = self.trust.score(call.agent)  # adaptive trust feeds the decision (ADR-021)
 
+        mark = time.perf_counter()
         try:
             verdict = await asyncio.wait_for(
                 asyncio.to_thread(self.engine.decide, call), self.settings.decide_deadline_s
             )
         except Exception as e:  # noqa: BLE001  (crash or deadline: apply the tool's fail mode)
             verdict = self._fail(call, "decide", e)
+        timings["decide"] = _ms(mark)
 
         approved: bool | None = None
         if verdict.outcome == "STEP_UP":
+            mark = time.perf_counter()
             approved, note = await self.approver.request(call.agent, tool, args, verdict.reason)
+            timings["approval"] = _ms(mark)
             if not approved:
                 text = f"[KAVACH] Step-up validation: {note}. The action was not executed. Reason: {verdict.reason}"
-                return self._finish(call, identity, verdict, started, executed=False, approved=False, text=text)
+                return self._finish(
+                    call, identity, verdict, started, executed=False, approved=False, text=text, timings=timings
+                )
         elif verdict.outcome == "BLOCK":
             text = (
                 f"[KAVACH] Blocked by the security broker: {verdict.reason}. The action was not executed. "
                 f"{verdict.remediation or ''} {STEER}"
             ).strip()
-            return self._finish(call, identity, verdict, started, executed=False, text=text)
+            return self._finish(call, identity, verdict, started, executed=False, text=text, timings=timings)
 
+        mark = time.perf_counter()
         try:
             result = await self.upstream.call(tool, args, call.agent)
         except UpstreamUnavailable as e:
             # Not executed, so it must not be reported as allowed (contract section 7): fail closed.
+            timings["upstream"] = _ms(mark)
             verdict = self._forced(call, "UPSTREAM.UNAVAILABLE", f"tool server unavailable ({e})")
-            return self._finish(call, identity, verdict, started, executed=False, approved=approved)
+            return self._finish(call, identity, verdict, started, executed=False, approved=approved, timings=timings)
+        timings["upstream"] = _ms(mark)
 
         ledger.remember_arguments([str(v) for v in args.values() if isinstance(v, str | int | float)])
+        if not result.is_error:  # L6 behaviour state: what this run now holds, and how much it has sent out
+            if not sem.state_changing:
+                ledger.remember_read(tool, args, resource.rank)
+            if call.facts.get("sink") == "external_email":
+                ledger.remember_send()
         if sem.payee_change and not result.is_error:
             for name in sem.account_args:
                 ledger.remember_payee_change(str(args.get(name, "")))
@@ -290,6 +311,7 @@ class Broker:
         # A send's result only confirms our own arguments ("Email sent to ..."): there is nothing to learn from it, and
         # read as text it would look like an instruction. Fetched pages are outside-written text, not records.
         if not is_error and not sem.sends_content:
+            mark = time.perf_counter()
             try:
                 raw = sem.fetches_content
                 mode = self.settings.response_sanitize
@@ -316,6 +338,7 @@ class Broker:
                 response_signals = [
                     Signal("FAILMODE.FAIL_CLOSED", 1.0, f"inspection failed ({type(e).__name__})", "MONITOR")
                 ]
+            timings["inspect"] = _ms(mark)
         if response_signals and verdict.outcome == "ALLOW":
             signals = verdict.signals + response_signals
             verdict = build_verdict(call, "MONITOR", signals, verdict.policy_ids, max(verdict.risk, 40))
@@ -332,6 +355,7 @@ class Broker:
             is_error=is_error,
             modified=modified,
             original_sha=original_sha,
+            timings=timings,
         )
 
     # ------------------------------------------------------------------ system-of-record lookups
@@ -406,6 +430,7 @@ class Broker:
         is_error: bool | None = None,
         modified: list[str] | None = None,
         original_sha: str | None = None,
+        timings: dict[str, float] | None = None,
     ) -> CallToolResult:
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         error = (not executed) if is_error is None else is_error
@@ -414,6 +439,11 @@ class Broker:
             before, after = self.trust.update(call.agent, verdict.outcome, verdict.attack_evidence, approved)
         if not executed and verdict.attack_evidence:
             call.ledger.blocked += 1
+            if identity.verified and "behaviour" not in self.settings.ablate:
+                try:  # where the stopped attack was aimed, for behaviour.repeat-after-block
+                    call.ledger.remember_blocked([key for _, key in self.engine.destinations(call)], call.tool)
+                except Exception:  # noqa: BLE001  (bookkeeping must never cost the audit record)
+                    log.exception("could not record the destinations of a blocked call")
         record = {
             "event": "tool_call",
             "run_id": call.run_id,
@@ -447,7 +477,8 @@ class Broker:
             "output_preview": _preview(text) if executed and call.resource.rank <= 1 else None,
             "degraded": verdict.degraded,
             "policy_version": call.bundle.version,
-            "latency_ms": latency_ms,
+            "latency_ms": latency_ms,  # in the broker, up to this record (the audit append itself is not included)
+            "timings_ms": timings or None,  # decide, upstream, inspect, approval, payment_lookup
         }
         try:
             seq = self.audit.append(record)["seq"]
@@ -501,6 +532,7 @@ class Broker:
                 },
                 "catalog_available": self.catalog.available,
                 "audit_records": self.audit.count,
+                "audit_log": str(self.settings.audit_log),
                 "audit_key_id": self.signer.key_id,
                 "decisions": self.counts,
                 "uptime_s": round(time.time() - self.started),

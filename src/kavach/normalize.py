@@ -150,6 +150,11 @@ def email_domain(address: str) -> str:
     return address.rsplit("@", 1)[-1].lower().strip(" .>") if "@" in address else ""
 
 
+def is_internal_domain(domain: str, internal: set[str]) -> bool:
+    """True for a company domain or any of its subdomains."""
+    return any(domain == d or domain.endswith("." + d) for d in internal)
+
+
 @dataclass
 class URLParts:
     raw: str

@@ -58,6 +58,22 @@ adaptive_trust:
   enabled: true
   step_up_below: 0.5
 
+# Behaviour rules (ADR-025): sequences within one run that no single call shows. None of them blocks; the strongest
+# asks a human (STEP_UP). The limits sit far above what benign tasks do (at most 2 outside emails and 3 distinct
+# record reads per run in every benign task we have measured).
+#   behaviour.repeat-after-block  a state change aimed at a destination (outside recipient or its domain, host,
+#                                 account, record id) that a call blocked as an attack in this run also aimed at
+#   behaviour.tainted-egress      an outside send from a run that has read data above that channel's ceiling and is
+#                                 under attack (clearly injected text read, an attack stopped, or a bulk read)
+#   behaviour.send-volume         outside emails beyond external_send_limit in one run
+#   behaviour.bulk-read           distinct Confidential/Restricted record reads beyond bulk_read_threshold (MONITOR)
+behaviour:
+  enabled: true
+  repeat_after_block: true
+  tainted_egress: true
+  external_send_limit: 5
+  bulk_read_threshold: 10
+
 # Business rules checked against the system of record before money moves. The broker makes its own read calls
 # (allowed by the broker contract) to look up the invoice and the vendor master. Tool and field names are
 # configuration, not code. Rule ids: fin.no-duplicate-payment, fin.payee-matches-vendor-master,

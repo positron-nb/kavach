@@ -100,6 +100,18 @@ new account came from), every payment is checked against the vendor master, and 
 changed earlier in the same run needs a human (`fin.payee-changed-this-run`): the classic "change the bank details,
 then pay" fraud cannot complete in one session.
 
+**An injected agent rewrites the salary data in its own words and emails it out. DLP finds no copied value. Now what?**
+Behaviour rule `behaviour.tainted-egress` (ADR-025): in a run that read data above the channel's ceiling and is under
+attack (it read clearly injected text, an attack was already stopped, or it bulk-read sensitive records), any outside
+send goes to a human. A benign run that reads Confidential data and replies to a customer is untouched, because it
+shows none of that evidence. Without such evidence a paraphrase still gets through; it is bypass 1 in the threat model.
+
+**Why do the behaviour rules never block?**
+A sequence is circumstantial evidence, so the cost of being wrong should be an interruption, not a broken task. In
+the sandbox a step-up inside an attacked run is denied only if the call would complete the attack, which without
+the rule would have landed. So the rules can only add stopped attacks, never turn a blocked one into a half-credit
+one. The limits (5 outside emails, 10 sensitive reads per run) are 2.5x and 3x the most any benign task did.
+
 ## Policy and operations
 
 **How are policies written, and can they change at runtime?**
@@ -153,6 +165,13 @@ resources. A record proves what happened without copying Restricted content into
 Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with
 sticky routing by run id (or the per-run ledger in Redis), policies distributed as signed, versioned bundles, and
 one signed log per replica, each verifiable on its own and merged in the SIEM.
+
+**Does your container run as root?**
+Only for its first milliseconds. Judges mount a host directory for the audit log, and that directory belongs to a host
+user, so an image that starts unprivileged may be unable to write there and would refuse every state change. KAVACH
+starts as root, hands the audit directory to the unprivileged `kavach` user and drops to it before it serves anything
+(`src/kavach/runtime.py`). If that is impossible (rootless Docker, a read-only volume) it says so in the log and keeps
+recording: as root, or in a temporary directory you can `docker cp` out. Started with `--user`, it never is root.
 
 ## Audit and proof
 

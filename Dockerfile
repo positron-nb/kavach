@@ -10,8 +10,11 @@
 #     kavach
 #
 # Serves MCP on 0.0.0.0:8200/mcp, reads configuration only from environment variables (the four SENTINEL_* ones
-# are all it needs), runs as a non-root user, needs no internet at run time (the classifier is baked in), and
-# writes its signed audit log to /var/log/kavach/audit.jsonl (+ audit.jsonl.head): mount a volume there.
+# are all it needs), needs no internet at run time (the classifier is baked in), and writes its signed audit log
+# to /var/log/kavach/audit.jsonl (+ audit.jsonl.head): mount a volume there (a named volume or a host directory).
+# It starts as root only to hand that directory to the unprivileged `kavach` user (a bind-mounted host directory
+# belongs to a host user), then drops to `kavach` before it serves anything (src/kavach/runtime.py). Started with
+# --user, it runs as that user directly.
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS build
 WORKDIR /app
@@ -46,8 +49,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
     KAVACH_POLICY_DIR=/app/policies \
     KAVACH_FAIL_MODES=/app/config/fail_modes.yaml \
     KAVACH_AUDIT_LOG=/var/log/kavach/audit.jsonl \
-    KAVACH_CLASSIFIER_DIR=/app/models/prompt-injection
-USER kavach
+    KAVACH_CLASSIFIER_DIR=/app/models/prompt-injection \
+    KAVACH_RUN_AS=kavach
 EXPOSE 8200
 VOLUME ["/var/log/kavach"]
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s \

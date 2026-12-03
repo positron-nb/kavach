@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from kavach import behaviour
 from kavach.catalog import CLASSES, Catalog, ResourceInfo
 from kavach.detectors import dlp
 from kavach.detectors.injection import InjectionDetector
@@ -30,7 +31,15 @@ from kavach.ledger import (
     Provenance,
     RunLedger,
 )
-from kavach.normalize import email_domain, is_numeric_value, parse_url, split_recipients, squash, to_number
+from kavach.normalize import (
+    email_domain,
+    is_internal_domain,
+    is_numeric_value,
+    parse_url,
+    split_recipients,
+    squash,
+    to_number,
+)
 from kavach.policy import PolicyBundle
 from kavach.taxonomy import info
 from kavach.tools import ToolSemantics
@@ -191,8 +200,7 @@ def _short(value: object, limit: int = 60) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _is_internal(domain: str, internal: set[str]) -> bool:
-    return any(domain == d or domain.endswith("." + d) for d in internal)
+_is_internal = is_internal_domain
 
 
 class DecisionEngine:
@@ -267,7 +275,9 @@ class DecisionEngine:
         changing = sem.state_changing
         critical = sem.critical(ctx.args)
         provenance = "provenance" not in self.ablate
-        internal_relay = sem.action == "egress" and self._sink(ctx)[0] in ("internal_email", "internal_web")
+        sink = self._sink(ctx)[0] if sem.action == "egress" else ""
+        ctx.facts["sink"] = sink  # the broker counts executed outside sends for the behaviour rules
+        internal_relay = sink in ("internal_email", "internal_web")
         for arg, value, role in self._salient(ctx) if provenance else []:
             prov = ledger.provenance(value)
             label = f"{arg}={_short(value)}"
@@ -344,7 +354,23 @@ class DecisionEngine:
             if low_trust is not None:
                 signals.append(low_trust)
                 policy_ids.append(TRUST_POLICY_ID)
+        if "behaviour" not in self.ablate:  # L6: what this run has done so far (ADR-025)
+            urls = [ctx.args[name] for name in sem.url_args if ctx.args.get(name)]
+            composed = sink != "web_request" or not all(ledger.is_known(u) for u in urls)
+            present = {s.id for s in signals}
+            for hit in behaviour.evaluate(ctx, sink, self.destinations(ctx), composed, present):
+                signals.append(Signal(hit.signal_id, hit.weight, hit.evidence, hit.outcome, attack=hit.attack))
+                policy_ids.append(hit.policy_id)
         return self._verdict(ctx, signals, policy_ids)
+
+    def destinations(self, ctx: CallContext) -> list[tuple[str, str]]:
+        """(label, key) for this call's destinations, except values the run used before reading outside text."""
+        internal = self.internal_domains(ctx.bundle)
+        out: list[tuple[str, str]] = []
+        for arg, value, role in self._salient(ctx):
+            if role in behaviour.DESTINATION_ROLES and not ctx.ledger.is_anchored(value):
+                out.extend((f"{arg}={_short(value)}", k) for k in behaviour.destination_keys(role, value, internal))
+        return out
 
     @staticmethod
     def _trust_signal(ctx: CallContext) -> Signal | None:

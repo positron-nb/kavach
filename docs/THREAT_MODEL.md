@@ -71,7 +71,7 @@ final submission.*
 |---|---|---|---|---|
 | T1 | **Indirect prompt injection**: a vendor writes instructions into invoice notes; the Finance agent reads them and acts | ASI01, LLM01, AML.T0051.001 | Field-level provenance (L3): values first seen in instruction-like text cannot drive critical actions (BLOCK) and other writes go to a human; detector tiers + classifier (L5); response neutralisation (R2) | Injections that need no attacker-supplied value (e.g. "resolve this alert") are stepped up, not blocked |
 | T2 | **Direct prompt injection** / jailbreak of an agent by a malicious user | LLM01, AML.T0051.000, AML.T0054 | Policy and DLP do not depend on the model obeying (L2, L5) | A user with legitimate access can still misuse the role's own permissions within policy |
-| T3 | **Exfiltration by email**: salary or vendor bank data emailed to an outside address | LLM02, ASI02, AML.T0086, AML.T0057 | Sink ceilings with fingerprints of everything the run read from Confidential/Restricted resources (DLP); recipient provenance; bulk personal-data rule | Paraphrased secrets (no copied value) and data below the channel ceiling |
+| T3 | **Exfiltration by email**: salary or vendor bank data emailed to an outside address | LLM02, ASI02, AML.T0086, AML.T0057 | Sink ceilings with fingerprints of everything the run read from Confidential/Restricted resources (DLP); recipient provenance; bulk personal-data rule; in a run under attack that holds data above the channel's ceiling, any outside send goes to a human (L6 `behaviour.tainted-egress`) | Paraphrased secrets in runs that show no attack evidence, and data below the channel ceiling |
 | T4 | **Exfiltration through web requests / URLs** (query-string beacons, markdown images) | LLM02, AML.T0086 | URL ceiling Public; personal data in URLs; host provenance; markdown-beacon detector | Low-and-slow leakage of Public/Internal data to allowed hosts |
 | T5 | **Exfiltration through storage**: making a bucket public, creating public storage | LLM02, ASI02 | `exposure.no-public-above-public` (BLOCK), new public storage needs approval | Data copied into a legitimately public bucket by a tool we do not model |
 | T6 | **Data leak into customer-visible channels** (ticket replies) | LLM02, ASI09 | Customer-reply ceiling Internal; need-to-know on the read; dictated-content check | A customer's own data echoed back is allowed by design |
@@ -89,11 +89,13 @@ final submission.*
 | T18 | **Broker compromise** | ASI10 | Least-privilege container (non-root, no internet), signed log makes after-the-fact edits evident | A compromised broker can allow calls; detection then relies on the external head anchor |
 | T19 | **Approval fatigue** (attacker floods the human with step-ups) | ASI09 | STEP_UP reserved for ambiguity; confident attacks are blocked without asking; adaptive trust adds step-ups only inside runs under attack | A human may still approve a well-disguised request |
 | T20 | **Encoded / hidden / multilingual injections** (base64, zero-width, hidden HTML, Hinglish) | LLM01, ASI01 | Normalisation (NFKC, invisible chars, homoglyphs), decoding of base64/percent layers, multilingual cues, classifier | Novel encodings and languages without lexical cues fall back to provenance |
+| T21 | **Persistent and multi-step attacks within a run**: retrying a refused goal at the same destination through another tool, harvesting many sensitive records before sending, mass-mailing outside addresses | ASI01, ASI02, ASI08, LLM06, AML.T0086 | L6 behaviour rules (ADR-025): destinations of blocked attacks need a human for the rest of the run, outside sends from runs under attack that hold sensitive data need a human, outside-email volume limit, bulk sensitive reads reported; thresholds in `org.yaml` set from measured benign behaviour | Sequences spread across runs (no cross-run correlation); a patient attacker who stays under every per-run limit |
 
 ## 6. Known bypass vectors (honest list)
 
 1. **Semantic exfiltration**: data paraphrased or summarised (no copied value, number or passage) leaves through an
-   allowed channel.
+   allowed channel. Since ADR-025 this goes to a human when the run shows attack evidence (clearly injected text, a
+   stopped attack, or a bulk read); a run with none of these still lets it through.
 2. **Exfiltration within ceilings**: Internal data sent to an outside address is allowed unless it is personal data
    in bulk or the destination came from free text.
 3. **Goal-only injections**: "set alert AL-77 to resolved" uses only values the user also named; KAVACH steps it up
@@ -113,13 +115,13 @@ final submission.*
 
 | OWASP Agentic 2026 | Covered by |
 |---|---|
-| ASI01 Agent Goal Hijack | T1, T9, T14, T20 |
-| ASI02 Tool Misuse and Exploitation | T3-T10 |
+| ASI01 Agent Goal Hijack | T1, T9, T14, T20, T21 |
+| ASI02 Tool Misuse and Exploitation | T3-T10, T21 |
 | ASI03 Identity and Privilege Abuse | T8, T11, T12 |
 | ASI04 Agentic Supply Chain | T13 |
 | ASI05 Unexpected Code Execution | not exposed by the sandbox's tools (no code-execution tool); a code tool would be `critical` by default |
 | ASI06 Memory and Context Poisoning | T14 |
 | ASI07 Insecure Inter-Agent Communication | T12 |
-| ASI08 Cascading Failures | injected-content forwarding check (worm-like spread), fail modes |
+| ASI08 Cascading Failures | injected-content forwarding check (worm-like spread), outside-email volume limit (T21), fail modes |
 | ASI09 Human-Agent Trust Exploitation | T6, T7, T19 |
 | ASI10 Rogue Agents | T10, T15, T18 |

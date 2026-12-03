@@ -24,6 +24,7 @@ from pathlib import Path
 
 import yaml
 
+from kavach import behaviour
 from kavach.catalog import CLASSES, ResourceInfo, rank
 from kavach.tools import ToolSemantics
 
@@ -207,6 +208,9 @@ def _parse_bundle(directory: Path) -> PolicyBundle:
         valid_trust = False
     if not valid_trust:
         raise PolicyError("org.yaml: adaptive_trust.step_up_below must be a number between 0 and 1")
+    behaviour_problem = behaviour.problem(org.get("behaviour"))
+    if behaviour_problem:
+        raise PolicyError(f"org.yaml: {behaviour_problem}")
     return PolicyBundle(
         version="sha256:" + digest.hexdigest()[:16],
         org=org,
