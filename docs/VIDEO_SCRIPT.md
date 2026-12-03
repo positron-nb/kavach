@@ -12,6 +12,11 @@ ollama pull gemma4:e4b-it-q4_K_M                                         # live 
 
 ## Round 1: team and Bronze milestone (target 4:15, hard limit 5:00)
 
+The submitted Round 1 video was generated, not screen-recorded: `python scripts/make_video.py` replays a real session
+captured in a fresh clone at tag `v1.0-submission` (clone, `git log`, the one-command Bronze, the blocks, three
+tampered copies of the log) between slides, with narration from the Windows voice Heera. The table below is the
+plan it follows; to record by hand instead, use it as a shot list.
+
 The rules: "a 3 to 5-minute video introducing the team and showing the Bronze Milestone block in action".
 
 | time | scene | on screen | narration |
