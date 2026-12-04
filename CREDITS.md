@@ -31,7 +31,7 @@ KAVACH is Apache-2.0. It builds on the following work, used under its own licenc
 
 ## Development tools
 
-[uv](https://docs.astral.sh/uv/) (Apache-2.0/MIT), [pytest](https://pytest.org/) (MIT), [ruff](https://docs.astral.sh/ruff/) (MIT), [onnx](https://github.com/onnx/onnx) (Apache-2.0, build-time quantisation only).
+[uv](https://docs.astral.sh/uv/) (Apache-2.0/MIT), [pytest](https://pytest.org/) (MIT), [ruff](https://docs.astral.sh/ruff/) (MIT), [onnx](https://github.com/onnx/onnx) (Apache-2.0, build-time quantisation only). The demo video's voice-over is [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), run locally by `scripts/make_video.py`; ffmpeg assembles it.
 
 ## Ideas and standards KAVACH implements or adapts
 

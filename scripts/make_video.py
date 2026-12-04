@@ -1,14 +1,14 @@
-"""Build the Round 1 demo video (3 to 5 minutes): real terminal captures, slides, Windows voice-over, ffmpeg.
+"""Build the Round 1 demo video (3 to 5 minutes): real terminal captures, slides, Kokoro voice-over, ffmpeg.
 
-    python scripts/make_video.py                      # voice Heera (en-IN); output .video/KAVACH_Round1_Demo.mp4
-    python scripts/make_video.py --voice Ravi --rate 1.05
+    python scripts/make_video.py                      # Kokoro-82M voice af_heart; .video/KAVACH_Round1_Demo.mp4
+    python scripts/make_video.py --tts windows --voice Heera --rate 1.1   # the Windows voice instead
 
 Inputs: `.video/capture/` holds a real session recorded beforehand in a fresh clone at the submission tag (the
 clone, `git log`, the one-command Bronze, `kavach audit view --decision BLOCK`, and `kavach audit verify` on three
 tampered copies of the log). Terminal scenes replay that output; lines that are left out are marked `...` and
 over-long lines end in an ellipsis. Nothing on screen is invented. Slides are HTML rendered by headless Edge; the
-voice-over is the Windows speech engine (Windows.Media.SpeechSynthesis); ffmpeg assembles the MP4.
-Windows only (the voice); everything is written under `.video/` (git-ignored).
+voice-over is Kokoro-82M (Apache-2.0, run offline from the local Hugging Face cache in its own environment, see
+--kokoro-python) or the Windows speech engine; ffmpeg assembles the MP4. Everything is written under `.video/`.
 """
 
 from __future__ import annotations
@@ -334,6 +334,40 @@ def speak(scene: str, voice: str, rate: float) -> Path:
     return wav
 
 
+# Kokoro-82M (Apache-2.0, hexgrad/Kokoro-82M) in its own environment, from the local Hugging Face cache (offline).
+KOKORO_PY = r"""
+import json, sys
+import numpy as np, soundfile as sf
+from kokoro import KPipeline
+jobs, voice, speed = json.loads(open(sys.argv[1], encoding="utf-8").read()), sys.argv[2], float(sys.argv[3])
+pipe = KPipeline(lang_code=voice[0], repo_id="hexgrad/Kokoro-82M")
+for out, text in jobs.items():
+    audio = np.concatenate([a for _, _, a in pipe(text, voice=voice, speed=speed)])
+    sf.write(out, audio, 24000)
+"""
+# Pronunciations Kokoro's dictionary gets wrong (misaki inline phonemes): "kə-VUCH", "OH-wasp".
+KOKORO_FIXES = {
+    "Kavach": "[Kavach](/kəvˈʌʧ/)",
+    "Owasp": "[Owasp](/ˈOwɑsp/)",
+    "Apache 2.0": "Apache two point zero",
+}
+
+
+def speak_kokoro(scenes: list[str], voice: str, speed: float, python: str) -> dict[str, Path]:
+    jobs = {}
+    for scene in scenes:
+        text = NARRATION[scene]
+        for word, fixed in KOKORO_FIXES.items():
+            text = text.replace(word, fixed)
+        jobs[str(BUILD / f"{scene}.wav")] = text
+    (BUILD / "kokoro_jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
+    (BUILD / "kokoro_tts.py").write_text(KOKORO_PY, encoding="utf-8")
+    env = {**os.environ, "HF_HUB_OFFLINE": "1", "PYTHONIOENCODING": "utf-8"}
+    cmd = [python, str(BUILD / "kokoro_tts.py"), str(BUILD / "kokoro_jobs.json"), voice, str(speed)]
+    subprocess.run(cmd, check=True, capture_output=True, env=env)
+    return {scene: BUILD / f"{scene}.wav" for scene in scenes}
+
+
 def duration(path: Path) -> float:
     out = subprocess.run(
         [ffmpeg_tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
@@ -374,8 +408,11 @@ def segment(scene: str, frames: list[tuple[Path, float]], wav: Path, total: floa
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--voice", default="Heera", help="Windows voice name part: Heera, Ravi, Zira, David, Mark")
-    parser.add_argument("--rate", type=float, default=1.1, help="speaking rate (1.0 is the voice's default)")
+    parser.add_argument("--tts", choices=("kokoro", "windows"), default="kokoro")
+    parser.add_argument("--voice", help="Kokoro voice (default af_heart) or Windows voice name part (default Heera)")
+    parser.add_argument("--rate", type=float, help="speaking rate (default 1.0 Kokoro, 1.1 Windows)")
+    parser.add_argument("--kokoro-python", default=os.environ.get("KAVACH_KOKORO_PYTHON",
+                        r"C:\Users\raiab\techfest\ttsenv\Scripts\python.exe"), help="a Python with kokoro installed")  # fmt: skip
     args = parser.parse_args()
     if not (CAPTURE / "03-bronze.txt").is_file():
         raise SystemExit(f"no capture in {CAPTURE}: record the session first (see the module docstring)")
@@ -389,8 +426,12 @@ def main() -> int:
     }
     order = ["title", "problem", "architecture", "bronze", "blocks", "tamper", "results", "close"]
     segments = []
+    if args.tts == "kokoro":
+        wavs = speak_kokoro(order, args.voice or "af_heart", args.rate or 1.0, args.kokoro_python)
+    else:
+        wavs = {scene: speak(scene, args.voice or "Heera", args.rate or 1.1) for scene in order}
     for scene in order:
-        wav = speak(scene, args.voice, args.rate)
+        wav = wavs[scene]
         total = duration(wav) + 1.1  # 0.35 s lead-in, the rest a pause after the narration
         if scene in slides:
             frames = [(render(slides[scene], BUILD / f"{scene}.png"), total)]
@@ -422,7 +463,8 @@ def main() -> int:
     listing.write_text("".join(f"file '{s.as_posix()}'\n" for s in segments), encoding="utf-8")
     final = VIDEO / "KAVACH_Round1_Demo.mp4"
     cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-           "-c", "copy", "-movflags", "+faststart", str(final)]  # fmt: skip
+           "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "160k",
+           "-movflags", "+faststart", str(final)]  # fmt: skip  (speech loudness normalised to -16 LUFS)
     subprocess.run(cmd, check=True)
     length = duration(final)
     print(f"{final.relative_to(ROOT)}: {length // 60:.0f}:{length % 60:04.1f} ({final.stat().st_size / 1e6:.1f} MB)")
