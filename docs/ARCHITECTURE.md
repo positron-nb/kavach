@@ -9,7 +9,7 @@ flowchart LR
   subgraph TB1["Agents (untrusted callers)"]
     A1[Finance] & A2[HR] & A3[Cloud Ops] & A4[Sec Investigator] & A5[Support]
   end
-  subgraph K["StarDust_Kavach broker container (no internet, non-root)"]
+  subgraph K["StarDust_Kavach broker container (no internet, drops to non-root)"]
     direction TB
     L0["L0 Identity: catalogue token, claim and run binding"]
     L1["L1 Normalise: NFKC, invisible chars, homoglyphs, decoding"]
@@ -26,19 +26,24 @@ flowchart LR
   subgraph TB2["Tool server (trusted, broker token only)"]
     T[26 enterprise tools]
   end
+  U["User: gives the agent its task (never seen by the broker)"]
+  OA["Outside authors and insiders: vendors, customers, web pages, notes in records"]
   AP["Step-up approver (human)"]
   POL[("policies/ (YAML) + catalogue")]
   LOG[("audit.jsonl + audit.jsonl.head")]
   SOC["SOC dashboard / SIEM export (read-only)"]
 
+  U --> TB1
+  OA -- "content the tools return" --> T
   TB1 -- "MCP + bearer token (TB1)" --> L0
-  L7 -- "ALLOW / MONITOR" --> T
-  L7 -- "STEP_UP" --> AP -- approved --> T
+  L7 -- "ALLOW / MONITOR / approved STEP_UP" --> T
+  L7 -- "STEP_UP (TB4)" --> AP -- "yes / no" --> L7
   L7 -- "BLOCK: never forwarded" --> TB1
   T -- "results = untrusted data (TB3)" --> R1 --> TB1
   R1 --> L3
-  POL -. "watched, validated, atomic swap" .-> L2
-  L7 & R1 --> L8 --> LOG --> SOC
+  POL -. "policy: watched, validated, atomic swap (TB5)" .-> L2
+  POL -. "catalogue: tokens, classifications (TB5)" .-> L0
+  L7 & R1 --> L8 --> LOG -- "read-only (TB6)" --> SOC
 ```
 
 ## One call, step by step
@@ -50,7 +55,7 @@ flowchart LR
 | L2 | The agent's least-privilege profile and the organisation guardrails, compiled to Cedar and evaluated by the Cedar engine: role grants, need-to-know, public exposure, destructive actions, IAM, explicit resource rules. | `kavach/policy.py`, `kavach/cedar.py` |
 | L3 | Each argument's provenance: did it come from the user, a system of record, internal free text, outside-written text, action-requesting text or clearly injected text? | `kavach/ledger.py` |
 | (L4) | Not a separate stage. Checking a call against the user's task would need the task text, which never reaches an MCP proxy. Intent is judged instead from the agent's role (L2) and from where each argument came from (L3); the number is left free rather than renumbering every layer. | - |
-| L5 | Data leaving the company is compared with fingerprints of what the run read from Confidential/Restricted resources; personal data in bulk or in URLs; secrets and financial identifiers by shape and checksum. | `kavach/ledger.py`, `kavach/detectors/` |
+| L5 | Detectors. Structural injection cues and the optional ML classifier grade text as asking for an action or clearly injected (the labels L3 uses). DLP: data leaving the company is compared with fingerprints of what the run read from Confidential/Restricted resources; personal data in bulk or in URLs; secrets and financial identifiers by shape and checksum. | `kavach/detectors/`, `kavach/ledger.py` |
 | BR | Payments are checked against the invoice and the vendor master by the broker's own read calls. | `kavach/broker/server.py`, `org.yaml` |
 | L6 | What the run has done so far: a change aimed at a destination of an attack already blocked in this run, an outside send from a run under attack that holds data above the channel's ceiling (reworded exfiltration), outside emails beyond a per-run limit, bulk sensitive reads. Thresholds in `org.yaml`; at most STEP_UP (ADR-025). | `kavach/behaviour.py` |
 | L7 | Any forcing signal wins (BLOCK > STEP_UP > MONITOR); the risk score is a printable sum of named weights; the explanation lists signals, policy ids, OWASP/ATLAS ids and a remediation. Adaptive trust: a low-trust agent's changes go to a human in runs under attack (clearly injected text read, or an attack already stopped in the run). | `kavach/decision.py`, `kavach/trust.py` |
@@ -71,15 +76,20 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
 * **Container**: `Dockerfile` (two stages, health check, classifier baked in at a pinned revision, audit log on a
   mounted volume at `/var/log/kavach`). Only the four `SENTINEL_*` variables are required. It starts as root only
   to hand the audit directory to the unprivileged `kavach` user (a bind-mounted host directory belongs to a host
-  user), then drops to it before serving; if that is impossible it keeps recording and says where
-  (`src/kavach/runtime.py`). The runtime dependency set is checked without Docker too: a venv built exactly like
+  user), then drops to it before serving. If the directory cannot be handed over (rootless Docker, a read-only
+  volume) it says so loudly and stays root so that every decision is still recorded, or, if even root cannot write
+  there, keeps the signed log in a temporary directory (`src/kavach/runtime.py`). The runtime dependency set is checked without Docker too: a venv built exactly like
   the image (no dev packages) serves with only the contract variables from an unrelated directory.
-* **State**: per-run provenance ledgers are in memory and evicted when idle; adaptive trust is per agent. To scale
-  horizontally, run stateless broker replicas behind a load balancer with sticky routing by run id (or move the
-  ledger to Redis keyed by run id), and give each replica its own audit log and head (per-replica chains, merged by
-  time in the SIEM; each chain verifies independently).
-* **Latency budget** (this laptop, replay, Day 4; every record carries `timings_ms`): the decision 1.1 ms p50 and
-  StarDust_Kavach's own work 2.4 ms p50; 13 to 15 ms p50 end to end including both MCP hops (passthrough: 7 ms); payments
+* **State**: per-run provenance ledgers are in memory and dropped after an hour idle (up to 20,000 runs) or on a
+  restart; a run that comes back after that starts with an empty ledger, so the values it saw earlier look unseen
+  (THREAT_MODEL T22, bypass 10). Adaptive trust is per agent, also in memory. To scale horizontally, sticky routing
+  by run id keeps a run's ledger on one replica, but trust spans runs, so it must move to a shared store (for example
+  Redis with atomic updates) or an attacker could spread attempts across replicas; moving the ledgers there too also
+  survives restarts. Each replica keeps its own audit log and head (per-replica chains, merged by time in the SIEM;
+  each chain verifies independently).
+* **Latency budget** (this laptop, replay; every record carries `timings_ms`): the decision 1.1 ms p50 and
+  StarDust_Kavach's own work 2.4 ms p50 (Day 4 stage breakdown); end to end on the public suite in the final sweep
+  (Day 6, 11 wordings), 11 to 13 ms p50 including both MCP hops (passthrough: 7 ms) and 40 to 106 ms p99; payments
   +8 ms for system-of-record lookups; the classifier adds about 25 to 70 ms the first time new prose is seen (cached
   after that), and is skipped when the heuristics already put the field in the top tier, which cannot change any
-  decision. p99 on the public suite: 43 to 88 ms.
+  decision. The small Bronze evidence run (5 tasks) measured 15 ms p50 and 52 ms p99.

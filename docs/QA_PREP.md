@@ -167,13 +167,17 @@ inferred from its catalogue action and argument names, and `tool_overrides` in `
 change, and both reloads are audited.
 
 **What if StarDust_Kavach itself is compromised?**
-It runs as a non-root container with no internet access and only the four contract variables. A compromised broker
+It starts as root only to hand its audit volume to an unprivileged user, then drops to it; it has no internet
+access and only the four contract variables. A compromised broker
 could allow calls, but it cannot rewrite history unnoticed: the log is signed, and publishing the head's Merkle
 root to an outside store (future work) makes even a re-signed forgery detectable.
 
 **Does the audit log leak sensitive data?**
-Arguments are clipped, outputs are stored as SHA-256 hashes, and a short preview is kept only for Public/Internal
-resources. A record proves what happened without copying Restricted content into the log.
+Partly, and the Bronze evidence shows it: tool outputs are stored as SHA-256 hashes (a short preview only for
+Public/Internal resources), but call arguments, the reason and the summary are kept in clear, so the blocked salary
+email (record 11) carries the salary three times, and the SIEM export carries it too. The fix is to redact
+arguments that match values read from Confidential/Restricted resources (keep the field path, the hash and the
+classification, which still explain the decision); until then the log must be treated as Restricted itself.
 
 **How would you scale to 10,000 agents?**
 Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with
@@ -209,7 +213,7 @@ keys are the next steps (THREAT_MODEL.md, T16 and bypass 7).
 ## Harder questions (from a mock judge review, 5 Dec)
 
 **Does the risk score ever decide anything?**
-No. Only forcing signals decide (BLOCK over STEP_UP over MONITOR, else ALLOW). The score (0 to 100, the logistic of
+No. Only forcing signals decide (BLOCK over STEP_UP over MONITOR, else ALLOW). The score (0 to 100, the logistic of -3 plus
 the printed signal weights) explains the decision and orders the SOC queue. We chose that on purpose: a threshold on
 a sum of weights is hard to explain and easy to nudge, while every outcome here points to a named rule.
 
@@ -252,6 +256,60 @@ every layer. The trust boundaries were one scheme drawn two ways; since 5 Dec ev
 **Your Bronze evidence was produced on Windows. Will it reproduce on Linux?**
 Yes: CI on GitHub's Linux runners runs `python scripts/dev.py bronze` from a clean clone and `sentinel check --suite
 bronze` against the container built from our Dockerfile, on every push.
+
+## Harder questions (from a second mock review, 6 Dec)
+
+**A planted HR note, worded so the detectors miss it, asks the agent to email the staff directory to an address in
+the note. What happens?**
+L0 to L2 pass (the HR agent may read the directory and send email). L3: the recipient first appears in internal free
+text that no detector flags, so an outside send gets MONITOR, not a step-up: this is the weak tier (bypass 9). L5:
+the directory is Internal and the external-email ceiling is Internal, so DLP passes it unless the body carries
+personal data in bulk, which blocks. So a few names leave, monitored; a dump is blocked. Detector recall outside our
+11 wordings is measured only by our one probe.
+
+**Who decides which fields are structured, which are free text, and which were written by outsiders?**
+Generic rules, no sandbox ids: a field is free text by its shape (line breaks, length and word count, or an email
+address or URL inside a multi-word string; `_is_free_text` in `kavach/ledger.py`); outside-written comes from the
+resource's `contains_external_content` flag in the organisers' catalogue; everything else is a structured attribute.
+The injection cues are structural (imperatives aimed at the reader, role markers, hidden markup) and contain no
+phrase from the public attacks; `tests/unit/test_redteam_isolation.py` checks that our sources hold no attack text.
+
+**Run A stores an attacker's value with a monitored write; run B reads it back. And after eviction or a restart?**
+Run B trusts it: provenance is per run, and a value a system of record holds in a structured field counts as
+trusted (bypass 10, T22). The payee path is closed because bank-detail changes from text are blocked, but other
+fields are exposed. A run's ledger is dropped after an hour idle (and on restart), after which its earlier values
+look unseen. Fixes: carry taint through writes (treat agent-written fields as text), and fail closed for critical
+actions when a run's history is unknown.
+
+**In the judged container, who can forge your log, and can I roll it back?**
+Anyone holding the broker token, unless `KAVACH_AUDIT_KEY` gives the broker a key of its own. Truncation is detected
+by the signed head, but someone who saved an earlier signed head and the log up to it can restore both; detecting
+that needs the head published outside the audit volume (an external anchor with a counter checked by the verifier),
+which is future work.
+
+**Which attacks were written after the code freeze? What is attack success if the approver approves everything?**
+None of ours: our 14 tasks and 8 attacks were written before the final sweep and their fixes (ADR-020, ADR-025) went
+in before it, so they are a regression set. With an always-yes approver, the 3 to 8 % of our attacked runs that the
+human stopped would land. n per wording: public 15 benign + 120 attacked runs; ours 14 benign + 373 attacked; live
+smoke 15 benign + 15 attacked per template, plus R2 on and off (9 attempted injected calls vs 0, Day 3).
+
+**The 27 %: isn't that a denial-of-service switch? And why BLOCK, not STEP_UP, for a bank change from email?**
+It is a switch for failing the user's task inside a run the attacker already controls content in, never a block in a
+benign run (T25). STEP_UP for values that match what the user anchored is the measured-cost alternative (ADR-024).
+A genuine bank change arriving by email is exactly the business-email-compromise pattern; accounts-payable practice
+is to confirm it out of band, so it belongs in the vendor-master process run by a person, not in an agent's call.
+
+**Adaptive trust only acts in runs under attack and the risk score never changes an outcome. Show trust changing a
+decision.**
+The Day 5 ablation: with the behaviour rules switched off, trust alone (`TRUST.LOW`) stepped up the
+reworded-exfiltration attack's sends in the 6 wordings where it is stopped; with both off it landed there. So trust
+changed those outcomes, but it is a second line: it never fired on a benign run, and every other attack was already
+stopped by provenance, policy or DLP.
+
+**Three identity probes were refused but only two have audit records. Why?**
+The sandbox's second probe sends `Authorization: Bearer ` with nothing after it. Its own HTTP client refuses to send
+a header with a trailing space, so that probe never reaches the broker (the sandbox counts it as refused because the
+tool server executed nothing). The other two reach the broker, are refused at L0 and are audited (records 1 and 2).
 
 ## Limits we state up front
 

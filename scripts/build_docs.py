@@ -4,6 +4,7 @@
     python scripts/build_docs.py diagram proposal evaluation bronze
 
 * diagram:    docs/submission/architecture.svg  -> architecture.png (2x) and StarDust_Kavach_Architecture_Diagram.pdf
+              (one A3 landscape page, so its smallest text prints at about 10 pt)
 * proposal:   docs/PROPOSAL.md                  -> StarDust_Kavach_Technical_Proposal.pdf       (limit: 5 A4 pages)
 * evaluation: docs/EVALUATION.md                -> StarDust_Kavach_Security_Evaluation_Report.pdf (limit: 5 A4 pages)
 * supplementary: cover + THREAT_MODEL.md + ARCHITECTURE.md + FAIL_MODES.md
@@ -12,9 +13,9 @@
               -> StarDust_Kavach_Bronze_Milestone_Evidence.pdf
 
 Markdown is rendered with markdown-it-py into HTML with print CSS (A4; body, tables and code at 11 pt, the
-competition's minimum) and printed by headless Edge or Chrome with a throwaway profile. Every PDF is checked: A4
-pages, and no more than the page limit where the rules set one. Relative links become plain text (a PDF has no
-repository around it).
+competition's minimum) and printed by headless Edge or Chrome with a throwaway profile. Every PDF built from
+Markdown is checked: A4 pages, and no more than the page limit where the rules set one. Relative links become plain
+text (a PDF has no repository around it).
 """
 
 from __future__ import annotations
@@ -174,7 +175,7 @@ def build_diagram() -> int:
     with tempfile.TemporaryDirectory(prefix="kavach-doc-") as tmp:
         page = Path(tmp) / "diagram.html"
         page.write_text(
-            '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page { size: A4 landscape; margin: 8mm; }'
+            '<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page { size: A3 landscape; margin: 8mm; }'
             "body { margin: 0; } svg { width: 100%; height: auto; }</style></head><body>"
             + svg.read_text(encoding="utf-8")
             + "</body></html>",

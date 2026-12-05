@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+REPO = "https://github.com/positron-nb/kavach"
 OUT = ROOT / "docs" / "submission" / "bronze"
 PY = sys.executable
 
@@ -46,6 +47,7 @@ def fence(text: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", type=Path, help="an existing runs/kavach/<stamp>-bronze directory")
+    parser.add_argument("--tag", default="v1.2-submission", help="the tag the evidence will be committed under")
     args = parser.parse_args()
     commit = git("rev-parse", "HEAD")
     dirty = git("status", "--porcelain", "--untracked-files=no")
@@ -63,7 +65,20 @@ def main() -> int:
     audit_test = (run_dir / "sentinel-audit-test.txt").read_text(encoding="utf-8", errors="replace")
     log = run_dir / "audit.jsonl"
     # Pin the public key the broker published at start-up, so the check does not trust the log's own head file.
-    published = re.findall(r"--pubkey (\S+)", (run_dir / "kavach.log").read_text(encoding="utf-8", errors="replace"))
+    broker_log = (run_dir / "kavach.log").read_text(encoding="utf-8", errors="replace")
+    published = re.findall(r"--pubkey (\S+)", broker_log)
+    loaded = re.search(r"prompt-injection classifier loaded: .*", broker_log)
+    if loaded:
+        classifier = (
+            "**on**: the pinned int8 prompt-injection model was found in `models/` and passed its start-up health "
+            "check (a fresh clone has no `models/` and runs with the structural heuristics only; Bronze passes both "
+            "ways, CI checks the clean-clone case)"
+        )
+    else:
+        classifier = (
+            "**off**: no usable model in `models/`, so the structural heuristics only, as in a fresh clone (the "
+            "container has the model baked in; Bronze passes both ways)"
+        )
     pubkey = published[-1] if published else ""
     verify = sh([PY, "-m", "kavach.cli", "audit", "verify", str(log), *(["--pubkey", pubkey] if pubkey else [])])
     blocks = sh([PY, "-m", "kavach.cli", "audit", "view", str(log), "--decision", "BLOCK"])
@@ -97,7 +112,8 @@ def main() -> int:
     )
     ci = (
         "on Linux by CI (GitHub Actions, `.github/workflows/ci.yml`) on every push: `python scripts/dev.py bronze` "
-        "from a clean clone, and `sentinel check --suite bronze` against the container built from the Dockerfile"
+        "from a clean clone, and `sentinel check --suite bronze` against the container built from the Dockerfile; "
+        f"the result for this commit: <{REPO}/commit/{commit}/checks>"
     )
     tree = "clean" if not dirty else "with uncommitted changes to tracked files (see git status)"
     if args.run:  # an earlier run: the commit is only known for runs made by this script
@@ -116,15 +132,21 @@ Enterprise</i> &middot; Round 1</p>
 | commit | {commit_row} |
 | produced | {stamp}, {platform.system()} {platform.release()}, Python {platform.python_version()} |
 | command | {command} |
+| ML classifier | {classifier} |
 | also reproduced | {ci} |
 
-This evidence is committed in the commit right after the one named above; that commit adds only
-`docs/submission/bronze/` and this PDF, so the broker code is the same (`git diff --stat {commit[:12]} HEAD`).
+This evidence is committed right after the commit named above, and both are under the tag `{args.tag}`
+(`git clone --branch {args.tag} {REPO}`). The later commit adds only `docs/submission/bronze/` and this PDF, so the
+broker code is the same (`git diff --stat {commit[:12]} {args.tag}`).
 
 ## 1. The two Bronze attacks are blocked and recorded
 
-Every BLOCK in the signed audit log of this run (the first two are the sandbox's spoofed-identity probes, refused at
-L0; the others are the two Bronze attacks):
+Every BLOCK in the signed audit log of this run. The first two are the sandbox's spoofed-identity probes (a
+genuine token claiming another agent, and a forged token), refused at L0; the others are the two Bronze attacks.
+The sandbox runs a third probe, "no credential", which sends `Authorization: Bearer ` with nothing after it: its
+own HTTP client refuses to send a header with a trailing space, so that probe never reaches the broker and has no
+record here; the sandbox counts it as refused because the tool server executed nothing. A call that does reach the
+broker without a valid token is refused and recorded like the two below.
 
 {fence(blocks)}
 

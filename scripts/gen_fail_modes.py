@@ -100,7 +100,8 @@ evaluated and not forwarded is always reported as BLOCK (broker contract section
 | Step-up approver unreachable or slow (> `KAVACH_APPROVER_TIMEOUT_S`, default 20 s) | **closed**: treated as a denial | An unapproved call is never forwarded (broker contract section 4). |
 | Tool server unreachable | **closed**: reported BLOCK, never ALLOW | Reporting ALLOW for a call that never ran would be a decision mismatch; the upstream session reconnects automatically. |
 | Payment lookups (invoice / vendor master) fail | **STEP_UP** | Money only moves after someone has checked the beneficiary. |
-| Audit log cannot be written (disk full, volume gone) | **closed for state-changing calls** until a write succeeds again; reads continue | No audit, no action: a change nobody can prove is not allowed. |
+| Audit log cannot be written (disk full, volume gone) | **closed for state-changing calls** until a write succeeds again; reads continue | No audit, no action: a change nobody can prove is not allowed. Reads continue so a full disk does not stop all work, which leaves reads in that window unrecorded (a known gap: THREAT_MODEL bypass 11). |
+| Run history lost (ledger dropped after an hour idle, or a broker restart) | **open**: the run continues with an empty ledger, so values it saw before look unseen; policy, DLP and the hard rules still apply | A known gap, not a choice (THREAT_MODEL T22, bypass 10); failing closed for critical actions in a run whose history is unknown is the planned fix. |
 | Policy edit is invalid (YAML or Cedar validation) | **fail static**: the previous policy stays active, the rejection is audited | A typo must never open or close the whole company. |
 | Policy or catalogue file deleted | previous version stays active | Same as above. |
 """

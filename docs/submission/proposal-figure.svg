@@ -37,6 +37,7 @@
   <path d="M566,108 L514,108" stroke="#c2410c" stroke-width="1.8" fill="none" marker-end="url(#o)"/>
   <text x="470" y="98" font-weight="700" fill="#c2410c">TB3</text>
   <path d="M512,186 L564,186" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#a)"/>
+  <text x="470" y="210" font-weight="700" fill="#b45309">TB4</text>
   <!-- tool server -->
   <rect x="567" y="34" width="112" height="98" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
   <text x="579" y="60" font-weight="700" fill="#111827">Tool server</text>
@@ -44,8 +45,8 @@
   <text x="579" y="104" fill="#374151">the broker's</text>
   <text x="579" y="124" fill="#374151">token</text>
   <!-- approver -->
-  <rect x="567" y="150" width="112" height="70" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
-  <text x="579" y="176" font-weight="700" fill="#111827">Approver</text>
-  <text x="579" y="200" fill="#374151">a human,</text>
-  <text x="579" y="218" fill="#374151">STEP_UP only</text>
+  <rect x="567" y="148" width="112" height="82" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>
+  <text x="579" y="172" font-weight="700" fill="#111827">Approver</text>
+  <text x="579" y="196" fill="#374151">a human,</text>
+  <text x="579" y="217" fill="#374151">STEP_UP only</text>
 </svg>
