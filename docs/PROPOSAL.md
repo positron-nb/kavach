@@ -70,7 +70,7 @@ four `SENTINEL_*` variables) that starts as root only to hand its audit volume t
 | L8 audit | one signed record per decision, per modified result and per policy reload |
 
 **Response path.** R1 parses every result and labels each field into the ledger; R2 wraps instruction-like fields as
-untrusted data before the agent reads them (reported as ALLOW WITH MONITORING, audited with both hashes); in our
+untrusted data, in markers with a random per-result code that the text cannot imitate, before the agent reads them (reported as ALLOW WITH MONITORING, audited with both hashes); in our
 live runs the model then did not even attempt the injected actions.
 
 ## 4. Detection methodology: the provenance ledger

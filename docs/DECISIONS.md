@@ -372,3 +372,24 @@ matches the Day 4 sweep on every security metric.
 numbers were measured with the degraded model (most visibly the classifier ablation row and the Hinglish
 results); eval/RESULTS.md marks them as such, and the Day 4 sweep re-measures every wording with the working
 model, with each of the classifier and the behaviour rules switched off in turn.
+
+## ADR-027: Response markers that the wrapped text cannot imitate
+**Status:** Accepted (5 Dec, after a mock judge review)
+**Context.** R2 (ADR-019) wraps instruction-like fields between two fixed markers. An outside review asked what
+happens if the attacker writes our closing marker into the payload: the model would see the untrusted content end
+early and the attacker's next lines outside it. The markers were fixed strings, published in the repository, so
+nothing stopped that. Decisions were never affected (the ledger labels a field from its source, not from markers),
+but the hint to the live model could be undone.
+**Decision.**
+* Each result gets a fresh 48-bit random code (`secrets`), carried by both of its markers; the opening marker says
+  the content runs up to the end marker with the same code. The text was written before the code existed, so it
+  cannot contain the matching end marker.
+* Inside the wrapped text, every run of two or more square brackets (ASCII, full-width, or the white double
+  brackets U+27E6/7 and U+301A/B, possibly separated by spaces) becomes one bracket, so the text cannot take a
+  marker's shape at all. Single brackets (`[1]`, `[note]`) are untouched, and only flagged fields are changed, as
+  before.
+* The words of a fake marker survive, visibly inside the real markers, so an analyst can still see the attempt.
+**Consequences.** Five spoofing variants are covered by unit tests (plain, with a guessed code, spaced, full-width,
+white brackets). The live model reads a slightly longer opening marker; the live check after the change is in
+eval/RESULTS.md. A model may still be persuaded by text inside the markers: that is why the markers stay a hint and
+the ledger decides.

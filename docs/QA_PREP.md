@@ -224,10 +224,12 @@ for deployments that prefer it: ask a human when a system of record corroborates
 
 **R2 wraps instruction-like fields in markers. Can the attacker close your marker early, or break the result's format?**
 The format is kept: R2 parses the result, wraps only the flagged string values and re-renders it in the sandbox's own
-format, so the structure and every other field are unchanged (live benign utility 1.0 with and without it). The
-markers are fixed strings, so injected text could imitate our closing marker. That weakens only the hint to the
-model: the ledger labels the field from its source whatever the markers say, so blocks and step-ups do not depend on
-them.
+format, so the structure and every other field are unchanged (live benign utility 1.0 with and without it). Closing
+early was possible while the markers were fixed strings; the review found it and we fixed it (ADR-027). Both markers
+of a result now carry a fresh random code the text's author could not know, and inside the wrapped text every run
+of square brackets becomes one bracket, so a fake end marker stays visibly inside the real ones. Even before, it
+weakened only the hint to the model: the ledger labels the field from its source whatever the markers say, so
+blocks and step-ups never depended on them.
 
 **Isn't the payment check hard-coded to the sandbox's finance tools?**
 The tool and field names are configuration (`payment_verification` in `policies/org.yaml`); the rules themselves
