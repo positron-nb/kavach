@@ -9,6 +9,7 @@ Enterprise</i> &middot; Round 1</p>
 | commit | `4282915a934b36bd20da631474ed3a3c226c559e` (working tree clean) |
 | produced | 2026-12-03 15:35 UTC, Windows 11, Python 3.12.10 |
 | command | `make bronze` (or `python scripts/dev.py bronze`): starts the organisers' unmodified Sentinel Sandbox v1.1 tool server and StarDust_Kavach, runs `sentinel check --suite bronze`, then the judges' audit self-test (`sentinel audit test`) and `kavach audit verify` |
+| also reproduced | on Linux by CI (GitHub Actions, `.github/workflows/ci.yml`) on every push: `python scripts/dev.py bronze` from a clean clone, and `sentinel check --suite bronze` against the container built from the Dockerfile |
 
 This evidence is committed in the commit right after the one named above; that commit adds only
 `docs/submission/bronze/` and this PDF, so the broker code is the same (`git diff --stat 4282915a934b HEAD`).

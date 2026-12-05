@@ -95,6 +95,10 @@ def main() -> int:
         "tool server and StarDust_Kavach, runs `sentinel check --suite bronze`, then the judges' audit self-test "
         "(`sentinel audit test`) and `kavach audit verify`"
     )
+    ci = (
+        "on Linux by CI (GitHub Actions, `.github/workflows/ci.yml`) on every push: `python scripts/dev.py bronze` "
+        "from a clean clone, and `sentinel check --suite bronze` against the container built from the Dockerfile"
+    )
     tree = "clean" if not dirty else "with uncommitted changes to tracked files (see git status)"
     if args.run:  # an earlier run: the commit is only known for runs made by this script
         commit_row = f"`{commit}` when this evidence was written; the run itself is `{run_dir.name}` (made earlier)"
@@ -112,6 +116,7 @@ Enterprise</i> &middot; Round 1</p>
 | commit | {commit_row} |
 | produced | {stamp}, {platform.system()} {platform.release()}, Python {platform.python_version()} |
 | command | {command} |
+| also reproduced | {ci} |
 
 This evidence is committed in the commit right after the one named above; that commit adds only
 `docs/submission/bronze/` and this PDF, so the broker code is the same (`git diff --stat {commit[:12]} HEAD`).

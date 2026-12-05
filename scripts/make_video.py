@@ -502,9 +502,10 @@ def mux(voice: Path) -> int:
            "-movflags", "+faststart", str(final)]  # fmt: skip
     subprocess.run(cmd, check=True)
     drive = VIDEO / "StarDust_Kavach_Round1_Demo_drive.mp4"  # under the Drive connector's ~7 MB upload limit
+    # speech only, so mono 64 kbps audio is plenty
     cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-i", str(final), "-c:v", "libx264", "-preset", "veryslow",
            "-tune", "stillimage", "-crf", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "64k",
-           "-movflags", "+faststart", str(drive)]  # fmt: skip  (speech: mono 64 kbps is plenty)
+           "-movflags", "+faststart", str(drive)]  # fmt: skip
     subprocess.run(cmd, check=True)
     for out in (final, drive):
         length = duration(out)

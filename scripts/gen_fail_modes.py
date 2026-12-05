@@ -75,7 +75,7 @@ def render() -> str:
     table = "\n".join(rows)
     return f"""# Fail-open / fail-closed behaviour
 
-What KAVACH does when it **cannot evaluate** a call (a detector crashes or misses the internal deadline of
+What StarDust_Kavach does when it **cannot evaluate** a call (a detector crashes or misses the internal deadline of
 `KAVACH_DECIDE_DEADLINE_S`, default 2 s). The rule lives in [`config/fail_modes.yaml`](../config/fail_modes.yaml)
 and is applied by `kavach.failmodes.FailModes`; this file is generated from that code
 (`python scripts/gen_fail_modes.py`), so it cannot drift from what the broker does.

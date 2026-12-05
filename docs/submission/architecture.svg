@@ -73,6 +73,7 @@
 
   <!-- request path row A -->
   <text x="318" y="212" class="s" style="font-weight:600">request path</text>
+  <text x="420" y="212" class="s">(no L4: the user's task text never reaches the broker, so intent is judged from role (L2) and provenance (L3))</text>
   <rect x="318" y="222" width="170" height="64" rx="9" class="box"/>
   <text x="330" y="247" class="t">L0 Identity</text><text x="330" y="268" class="s">token, agent, run binding</text>
   <rect x="508" y="222" width="170" height="64" rx="9" class="box"/>

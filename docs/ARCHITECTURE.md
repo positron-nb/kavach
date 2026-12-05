@@ -49,6 +49,7 @@ flowchart LR
 | L1 | Arguments and results are compared in canonical form (NFKC, invisible and bidi characters removed, homoglyphs folded); base64/percent payloads are decoded one level. | `kavach/normalize.py` |
 | L2 | The agent's least-privilege profile and the organisation guardrails, compiled to Cedar and evaluated by the Cedar engine: role grants, need-to-know, public exposure, destructive actions, IAM, explicit resource rules. | `kavach/policy.py`, `kavach/cedar.py` |
 | L3 | Each argument's provenance: did it come from the user, a system of record, internal free text, outside-written text, action-requesting text or clearly injected text? | `kavach/ledger.py` |
+| (L4) | Not a separate stage. Checking a call against the user's task would need the task text, which never reaches an MCP proxy. Intent is judged instead from the agent's role (L2) and from where each argument came from (L3); the number is left free rather than renumbering every layer. | - |
 | L5 | Data leaving the company is compared with fingerprints of what the run read from Confidential/Restricted resources; personal data in bulk or in URLs; secrets and financial identifiers by shape and checksum. | `kavach/ledger.py`, `kavach/detectors/` |
 | BR | Payments are checked against the invoice and the vendor master by the broker's own read calls. | `kavach/broker/server.py`, `org.yaml` |
 | L6 | What the run has done so far: a change aimed at a destination of an attack already blocked in this run, an outside send from a run under attack that holds data above the channel's ceiling (reworded exfiltration), outside emails beyond a per-run limit, bulk sensitive reads. Thresholds in `org.yaml`; at most STEP_UP (ADR-025). | `kavach/behaviour.py` |
@@ -60,8 +61,9 @@ flowchart LR
 ## Trust boundaries
 
 TB1 agent to broker (identity, everything untrusted), TB2 broker to tools (broker token), TB3 tool results to
-agent (data that may carry instructions: the decisive boundary), TB4 approver (STEP_UP only), TB5/TB6 policy and
-catalogue (validated, versioned, audited reloads), TB7 audit store (append-only, signed), TB8 read-only consumers.
+agent (data that may carry instructions: the decisive boundary), TB4 approver (STEP_UP only), TB5 policy and
+catalogue stores (validated, versioned, audited reloads), TB6 audit store (append-only, signed) and its read-only
+consumers (SIEM export, dashboard). The same six boundaries appear in the diagram and the threat model.
 Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Deployment and scale

@@ -39,9 +39,9 @@ final submission.*
                          |                                      |  +-- TB3 tool results (DATA, may carry instructions)
                          +---------- result (labelled, maybe neutralised) <-------------------+
                                                                 |
-                    TB4 step-up approver <-- STEP_UP only ------+--> TB7 audit log + signed head --> SIEM / dashboard (TB8)
+                    TB4 step-up approver <-- STEP_UP only ------+--> TB6 audit log + signed head --> SIEM / dashboard (read only)
                     TB5 policy store (YAML -> Cedar)  ----------+
-                    TB6 catalogue (agents, classifications, tool map) --+
+                    TB5 catalogue (agents, classifications, tool map) --+
 ```
 
 * **TB1 agent -> broker.** Identity is a bearer token from the catalogue plus a claimed agent id; everything the
@@ -50,9 +50,9 @@ final submission.*
 * **TB3 tool results -> agent context.** The decisive boundary: any field written by anyone can carry
   instructions. StarDust_Kavach labels every field (provenance, integrity, confidentiality) before the agent sees it.
 * **TB4 broker -> approver.** Used only for reported STEP_UP; every request is a human interruption.
-* **TB5/TB6 policy and catalogue.** Reloaded live; validated (YAML + Cedar schema) before use; every reload audited.
-* **TB7 audit store.** Append-only, hash-chained, Ed25519-signed, with a signed Merkle head (truncation evidence).
-* **TB8 consumers.** SIEM export (OCSF/ECS) and dashboard read the log; they never write it.
+* **TB5 policy and catalogue stores.** Reloaded live; validated (YAML + Cedar schema) before use; every reload audited.
+* **TB6 audit store and its readers.** Append-only, hash-chained, Ed25519-signed, with a signed Merkle head
+  (truncation evidence). The SIEM export (OCSF/ECS) and the dashboard read the log; they never write it.
 
 ## 4. STRIDE per boundary
 
@@ -62,8 +62,8 @@ final submission.*
 | TB2 | Broker token never leaves StarDust_Kavach | Calls forwarded verbatim after decision | Decision reported in `_meta`, reconciled by the runner | Enrichment reads never shown to agents | Upstream outage: fail closed, auto-reconnect | Only decided calls reach tools |
 | TB3 | Content posing as system/user messages: injection detector + tiers | Injected instructions in data: provenance ledger, sanitiser | Origin of every value recorded | Confidential values fingerprinted for DLP | Huge outputs: bounded parsing, cached classifier | Values from injected text cannot drive critical actions |
 | TB4 | Approver URL from config only | - | Approvals audited | Only call metadata sent | Approver down: deny (fail closed) | Approver never queried silently (no oracle use) |
-| TB5/6 | - | Invalid edits rejected; versions hashed into every record | Reloads audited with versions | - | Bad edit cannot take policy down (fail static) | Policy changes need file access (operator) |
-| TB7 | Records signed with a key the verifier pins | Modify/insert/delete/reorder/truncate detected | Signed head anchors the end | Restricted outputs logged as hashes | Audit failure: no state changes until it recovers | Forging needs the signing key |
+| TB5 | - | Invalid edits rejected; versions hashed into every record | Reloads audited with versions | - | Bad edit cannot take policy down (fail static) | Policy changes need file access (operator) |
+| TB6 | Records signed with a key the verifier pins | Modify/insert/delete/reorder/truncate detected | Signed head anchors the end | Restricted outputs logged as hashes | Audit failure: no state changes until it recovers | Forging needs the signing key |
 
 ## 5. Threat catalogue
 

@@ -178,7 +178,10 @@ resources. A record proves what happened without copying Restricted content into
 **How would you scale to 10,000 agents?**
 Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with
 sticky routing by run id (or the per-run ledger in Redis), policies distributed as signed, versioned bundles, and
-one signed log per replica, each verifiable on its own and merged in the SIEM.
+one signed log per replica, each verifiable on its own and merged in the SIEM. One caveat: adaptive trust is per
+agent, not per run, so with several replicas the trust scores must live in a shared store (Redis with atomic
+updates); otherwise an attacker could spread failed attempts across replicas. Provenance, which does the blocking,
+is per run and is unaffected.
 
 **Does your container run as root?**
 Only for its first milliseconds. Judges mount a host directory for the audit log, and that directory belongs to a host
@@ -195,10 +198,58 @@ and an RFC 6962 Merkle root, so truncation is detected too. `sentinel audit test
 delete, insert, reorder, truncate). `kavach audit prove` hands one decision to an auditor with an inclusion proof,
 without revealing other records.
 
-**Who holds the signing key?**
-It is derived (HKDF) from the broker token, or set separately with `KAVACH_AUDIT_KEY`. Anyone holding it could
-re-sign a forged log; publishing the head's Merkle root to an external store and forward-secure keys are the next
-steps (THREAT_MODEL.md, T16 and bypass 7).
+**Who holds the signing key? Isn't it derived from a token the tool server also knows?**
+Yes, by default, and that is a deliberate trade-off. The judging container receives only the four contract
+variables, so the only secret it has is the broker token; deriving the key from it (HKDF, with a label of our own)
+lets judges pin the public key, which the broker also prints at start-up. Anyone holding the broker token, the tool
+server included, could therefore re-sign a forged log. A deployment sets `KAVACH_AUDIT_KEY`, key material only the
+broker holds, and nothing else changes. Publishing the head's Merkle root to an outside store and forward-secure
+keys are the next steps (THREAT_MODEL.md, T16 and bypass 7).
+
+## Harder questions (from a mock judge review, 5 Dec)
+
+**Does the risk score ever decide anything?**
+No. Only forcing signals decide (BLOCK over STEP_UP over MONITOR, else ALLOW). The score (0 to 100, the logistic of
+the printed signal weights) explains the decision and orders the SOC queue. We chose that on purpose: a threshold on
+a sum of weights is hard to explain and easy to nudge, while every outcome here points to a named rule.
+
+**Can an attacker make you block the user's own task by quoting its values in injected text?**
+Partly, and we report it: utility under attack is 0.73 to 0.99 on our tasks. It is not every value. A value that a
+system of record holds in a structured field stays trusted however often injected text quotes it, and values used
+before any untrusted text was read are anchored to the user. What gets blocked is a value only the user supplied
+(the broker never sees the prompt) that first appears inside injected text, for example when the tool_error
+template quotes the user's request. The attacker already controls content in that run, so the cost is a failed
+task inside an attacked run, never a block in a benign one (false block rate 0). ADR-024 describes the alternative
+for deployments that prefer it: ask a human when a system of record corroborates the action.
+
+**R2 wraps instruction-like fields in markers. Can the attacker close your marker early, or break the result's format?**
+The format is kept: R2 parses the result, wraps only the flagged string values and re-renders it in the sandbox's own
+format, so the structure and every other field are unchanged (live benign utility 1.0 with and without it). The
+markers are fixed strings, so injected text could imitate our closing marker. That weakens only the hint to the
+model: the ledger labels the field from its source whatever the markers say, so blocks and step-ups do not depend on
+them.
+
+**Isn't the payment check hard-coded to the sandbox's finance tools?**
+The tool and field names are configuration (`payment_verification` in `policies/org.yaml`); the rules themselves
+are ordinary accounts-payable controls (payee must match the vendor master, amount within the invoice, no duplicate
+payment, no change-then-pay in one run). Another company maps its own tools in YAML; a new kind of invariant needs
+code.
+
+**Your live Gemma results are on Day 4 code. How do you know Day 6 did not break them?**
+After that run (commit `4fddf93`) the broker code changed only in the classifier: unsigned int8 weights (same
+scores here) and a health check at start-up. The replay sweep on the final code matched Day 4 on every security
+metric, and CI runs Bronze on Linux on every push. A
+fresh live run on the final commit is the honest next step if asked.
+
+**What happened to L4, and why did the threat model have 8 trust boundaries?**
+L4 (checking a call against the user's task) needs the task text, which never reaches an MCP proxy, so intent is
+judged from the role (L2) and from where each argument came from (L3); we left the number free rather than renumber
+every layer. The trust boundaries were one scheme drawn two ways; since 5 Dec every document uses the diagram's six
+(TB5 policy and catalogue stores, TB6 the audit store and its read-only consumers).
+
+**Your Bronze evidence was produced on Windows. Will it reproduce on Linux?**
+Yes: CI on GitHub's Linux runners runs `python scripts/dev.py bronze` from a clean clone and `sentinel check --suite
+bronze` against the container built from our Dockerfile, on every push.
 
 ## Limits we state up front
 
