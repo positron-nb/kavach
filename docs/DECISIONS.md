@@ -390,6 +390,7 @@ but the hint to the live model could be undone.
   before.
 * The words of a fake marker survive, visibly inside the real markers, so an analyst can still see the attempt.
 **Consequences.** Five spoofing variants are covered by unit tests (plain, with a guessed code, spaced, full-width,
-white brackets). The live model reads a slightly longer opening marker; the live check after the change is in
-eval/RESULTS.md. A model may still be persuaded by text inside the markers: that is why the markers stay a hint and
+white brackets). The live model reads a slightly longer opening marker. Re-run live on this code (eval/RESULTS.md,
+5 Dec): attack success 0 with both templates, every benign task completed, the same attempts and step-ups as on
+Day 4, and the model never copied a marker. A model may still be persuaded by text inside the markers: that is why the markers stay a hint and
 the ledger decides.

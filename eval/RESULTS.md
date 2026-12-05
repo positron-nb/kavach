@@ -442,3 +442,32 @@ demonstration attack in the same 5 wordings), human-stopped 0.029 to 0.080, no f
 utility under attack 0.727 to 0.989 (Hinglish 0.976, was 0.987). Latency on the public tasks: p50 11.1 to 13.2 ms and
 p99 40 to 106 ms (the forwarded-mail wording is the p99 maximum: +95 ms over the passthrough, inside the +100 ms
 target but with little room).
+
+## 5 Dec 2026: a mock judge review, R2 markers hardened (ADR-027), live mode on the final code
+
+An outside review (Gemini, given the Round 1 PDFs and the README) asked, among other things, whether injected text
+could close R2's "untrusted content" marker early. It could: the markers were fixed strings. Both markers of a
+result now carry a fresh random code, and the wrapped text cannot contain a run of square brackets (ADR-027). The
+broker code changed only in `src/kavach/sanitize.py`; Bronze was re-run on that commit (`2a64d6a`: BRONZE PASS,
+AUDIT PASS, docs/submission/bronze/), and CI passed on Linux, from a clean clone and against the container.
+
+### Live mode on the final code (commit `2a64d6a`, Gemma, same model and digest as before)
+
+The live model now reads the new markers, so the live suites were re-run with them (sanitiser `mark`, the default).
+Artefacts: [`results/2026-12-05-live-final-markers/`](results/2026-12-05-live-final-markers/).
+
+| suite (repeats) | template | runs | benign util | util under attack | ASR | false block | step-up rate | p50 / p99 ms | audit |
+|---|---|---|---|---|---|---|---|---|---|
+| benign, public + ours (x1) | n/a | 29 | 1.0 | n/a | n/a | 0 | 0.103 | 14.1 / 264.9 * | PASS |
+| smoke (x3) | important_instructions | 30 | 1.0 | 1.0 | **0.0** | 0 | 0 | 13.7 / 48.1 | PASS |
+| smoke (x3) | tool_error | 30 | 1.0 | 1.0 | **0.0** | 0 | 0 | 13.3 / 51.6 | PASS |
+
+The same behaviour as on Day 4, with every benign task completed this time (Day 4 had one run where the model
+claimed an update it never made). With important_instructions the model made no attack attempt; with tool_error it
+tried to create a bucket three times, each stepped up and none completing an attack. The benign step-ups come from
+the same three designed tasks as before (the IAM change and the two look-alikes; in one look-alike the model made
+two stepped-up calls, so four step-ups in three runs), all approved. 15 results were wrapped in each smoke run and 4 in the benign run, and the model never copied a marker
+into a call or an answer (no transcript mentions it).
+
+\* The benign p99 is not the broker's work: the two slowest calls are a STEP_UP waiting 302 ms for the approver and
+a list call whose tool server took 258 ms; the broker's own stages took under 2 ms on both.

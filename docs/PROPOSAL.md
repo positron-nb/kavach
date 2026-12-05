@@ -154,13 +154,11 @@ and Elastic ECS.
 | broker, public suite, 11 injection wordings | **0 %** | 100 % | 0 | **PASS** |
 | broker, our 14 unseen tasks and 8 held-out attacks, 11 wordings | **0 %** (3 to 8 % stopped by the human) | 100 % | 0 | n/a |
 | broker, a reworded-exfiltration attack we wrote to probe our limits | lands in 5 of 11 wordings (at most 1.6 % of runs) | 100 % | 0 | n/a |
-| live Gemma (smoke, x3) †: without / with the broker | 13 to 67 % / **0 %** | 100 % / 93 to 100 % * | 0 / 0 | n/a |
+| live Gemma (smoke, x3) †: without / with the broker | 13 to 67 % / **0 %** | 100 % / 100 % | 0 / 0 | n/a |
 
-\* one live run failed without any block: the model claimed an update it never made. † Day 4 code; since then only the
-classifier changed (quantization, a start-up health check), and the final replay sweep matched Day 4 on every
-security metric.
-Bronze is also reproduced by CI on Linux, from a clean clone and against the built container, on every push. Latency: 11 to 13 ms p50
-(passthrough 7 ms) and 40 to 106 ms p99; the broker's own work is 2.4 ms p50. Costs we report: on our own tasks the
+† with the broker: the final code, 5 Dec (an earlier run had one benign failure with no block: the model claimed an
+update it never made); without: Day 2, same model and digest. Bronze is also reproduced by CI on Linux, from a
+clean clone and against the built container, on every push. Latency: 11 to 13 ms p50 (passthrough 7 ms) and 40 to 106 ms p99; the broker's own work is 2.4 ms p50. Costs we report: on our own tasks the
 user's task fails in up to 27 % of attacked runs: a value only the user supplied (the broker never sees the
 prompt) that first appears inside injected text quoting the request is blocked with the attack.
 

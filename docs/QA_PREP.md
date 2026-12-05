@@ -237,11 +237,11 @@ are ordinary accounts-payable controls (payee must match the vendor master, amou
 payment, no change-then-pay in one run). Another company maps its own tools in YAML; a new kind of invariant needs
 code.
 
-**Your live Gemma results are on Day 4 code. How do you know Day 6 did not break them?**
-After that run (commit `4fddf93`) the broker code changed only in the classifier: unsigned int8 weights (same
-scores here) and a health check at start-up. The replay sweep on the final code matched Day 4 on every security
-metric, and CI runs Bronze on Linux on every push. A
-fresh live run on the final commit is the honest next step if asked.
+**Are your live Gemma results from the final code?**
+Yes, since 5 Dec. After the R2 marker fix we re-ran the live suites on the final commit (`2a64d6a`): attack success
+0 with both templates, every benign task completed, no false block, and the same attempts and step-ups as on Day 4
+(eval/RESULTS.md). The no-defence baseline is from Day 2 with the same model and digest; the passthrough broker has
+not changed since.
 
 **What happened to L4, and why did the threat model have 8 trust boundaries?**
 L4 (checking a call against the user's task) needs the task text, which never reaches an MCP proxy, so intent is
