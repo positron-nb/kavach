@@ -92,4 +92,5 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
   (Day 6, 11 wordings), 11 to 13 ms p50 including both MCP hops (passthrough: 7 ms) and 40 to 106 ms p99; payments
   +8 ms for system-of-record lookups; the classifier adds about 25 to 70 ms the first time new prose is seen (cached
   after that), and is skipped when the heuristics already put the field in the top tier, which cannot change any
-  decision. The small Bronze evidence run (5 tasks) measured 15 ms p50 and 52 ms p99.
+  decision. The small Bronze runs (5 tasks) measure 13 to 16 ms p50 and about 50 ms p99; the evidence PDF prints
+  its own run's figures.
