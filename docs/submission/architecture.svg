@@ -28,8 +28,8 @@
   </defs>
 
   <rect x="0" y="0" width="1400" height="900" fill="#ffffff"/>
-  <text x="30" y="36" style="fill:#0f172a;font-size:22px;font-weight:700">KAVACH: where the broker sits, what it trusts, and how data flows</text>
-  <text x="30" y="60" class="d">Every agent-to-tool call passes through KAVACH; only KAVACH holds the tool server's credential. Data remembers where it came from.</text>
+  <text x="30" y="36" style="fill:#0f172a;font-size:22px;font-weight:700">StarDust_Kavach: where the broker sits, what it trusts, and how data flows</text>
+  <text x="30" y="60" class="d">Every agent-to-tool call passes through StarDust_Kavach; only StarDust_Kavach holds the tool server's credential. Data remembers where it came from.</text>
 
   <!-- configuration inputs (TB5) -->
   <rect x="320" y="80" width="330" height="58" rx="10" class="ext"/>
@@ -55,7 +55,7 @@
   <text x="48" y="510" class="s">each tools/call carries a</text>
   <text x="48" y="527" class="s">bearer token, the claimed</text>
   <text x="48" y="544" class="s">agent and the run id</text>
-  <text x="48" y="620" class="s">reads the result KAVACH</text>
+  <text x="48" y="620" class="s">reads the result the broker</text>
   <text x="48" y="637" class="s">returns: labelled, with</text>
   <text x="48" y="654" class="s">injected fields marked as</text>
   <text x="48" y="671" class="s">data, and the decision</text>
@@ -66,10 +66,10 @@
   <text x="252" y="768" class="tb">TB1</text>
   <text x="290" y="768" class="s">identity: token, agent and run must match; every argument untrusted</text>
 
-  <!-- KAVACH container -->
+  <!-- StarDust_Kavach container -->
   <rect x="300" y="160" width="770" height="580" rx="16" fill="#eef6ff" stroke="#2563eb" stroke-width="2.2"/>
-  <text x="318" y="186" style="fill:#1e3a8a;font-size:16px;font-weight:700">KAVACH broker container</text>
-  <text x="530" y="186" class="s">MCP on :8200 / non-root / no internet / CPU only / 4 env vars</text>
+  <text x="318" y="186" style="fill:#1e3a8a;font-size:16px;font-weight:700">StarDust_Kavach broker container</text>
+  <text x="640" y="186" class="s">MCP on :8200 / non-root / no internet / CPU only / 4 env vars</text>
 
   <!-- request path row A -->
   <text x="318" y="212" class="s" style="font-weight:600">request path</text>
@@ -142,7 +142,7 @@
   <!-- tool server -->
   <rect x="1118" y="222" width="256" height="150" rx="12" class="ext"/>
   <text x="1134" y="250" class="t">Sentinel tool server</text>
-  <text x="1134" y="272" class="s">MCP :8100, trusts only KAVACH</text>
+  <text x="1134" y="272" class="s">MCP :8100, trusts only the broker</text>
   <text x="1134" y="298" class="d">finance, HR, cloud, security,</text>
   <text x="1134" y="317" class="d">support, documents, mail, web</text>
   <text x="1134" y="345" class="s">systems of record + outside</text>

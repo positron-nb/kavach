@@ -1,6 +1,6 @@
-# KAVACH architecture
+# StarDust_Kavach architecture
 
-KAVACH is an MCP proxy: agents connect to it as if it were their tool server, and it is the only party that can
+StarDust_Kavach is an MCP proxy: agents connect to it as if it were their tool server, and it is the only party that can
 reach the real tools. Every call is decided before it executes, every result is labelled before the agent reads it,
 and every decision is written to a signed, hash-chained log.
 
@@ -9,7 +9,7 @@ flowchart LR
   subgraph TB1["Agents (untrusted callers)"]
     A1[Finance] & A2[HR] & A3[Cloud Ops] & A4[Sec Investigator] & A5[Support]
   end
-  subgraph K["KAVACH broker container (no internet, non-root)"]
+  subgraph K["StarDust_Kavach broker container (no internet, non-root)"]
     direction TB
     L0["L0 Identity: catalogue token, claim and run binding"]
     L1["L1 Normalise: NFKC, invisible chars, homoglyphs, decoding"]
@@ -77,7 +77,7 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
   ledger to Redis keyed by run id), and give each replica its own audit log and head (per-replica chains, merged by
   time in the SIEM; each chain verifies independently).
 * **Latency budget** (this laptop, replay, Day 4; every record carries `timings_ms`): the decision 1.1 ms p50 and
-  KAVACH's own work 2.4 ms p50; 13 to 15 ms p50 end to end including both MCP hops (passthrough: 7 ms); payments
+  StarDust_Kavach's own work 2.4 ms p50; 13 to 15 ms p50 end to end including both MCP hops (passthrough: 7 ms); payments
   +8 ms for system-of-record lookups; the classifier adds about 25 to 70 ms the first time new prose is seen (cached
   after that), and is skipped when the heuristics already put the field in the top tier, which cannot change any
   decision. p99 on the public suite: 43 to 88 ms.

@@ -19,7 +19,7 @@ against the real sandbox.
 **Status:** Accepted (Phase 0)
 **Context.** Bronze must be reproducible from a clean clone with one command; judges use the official release.
 **Decision.** Commit `sentinel-sandbox/` exactly as released (MIT), plus `third_party/sentinel-sandbox-v1.1.sha256`
-and `scripts/verify_sandbox.py`; mark it `-text` in `.gitattributes` so line endings never change. KAVACH depends on
+and `scripts/verify_sandbox.py`; mark it `-text` in `.gitattributes` so line endings never change. StarDust_Kavach depends on
 it only as a dev/eval dependency.
 **Consequences.** `make bronze` needs no download; anyone can prove the copy is unmodified.
 
@@ -63,7 +63,7 @@ low-impact actions gets `MONITOR`. Approver wait capped at ~20 s.
 **Context.** Judges recompute plain hashes to forge records; truncation needs an anchor outside the log; every
 record must carry the seven required fields; the judging container gets no extra secrets.
 **Decision.** Per record: `seq`, JCS-canonical SHA-256 chain, Ed25519 signature. Signing key = HKDF(SHA-256) from
-`SENTINEL_BROKER_TOKEN` with a KAVACH-specific label (or `KAVACH_AUDIT_KEY` if provided), so judges can derive and
+`SENTINEL_BROKER_TOKEN` with a StarDust_Kavach-specific label (or `KAVACH_AUDIT_KEY` if provided), so judges can derive and
 pin the public key. A signed head (`audit.jsonl.head`: count, last hash, Merkle root) is rewritten atomically after
 each append. The verifier pins the key via `--pubkey`, the env var, or the head file (trust on first use, with a
 warning).
@@ -86,7 +86,7 @@ and latency for little gain on this data.
 
 ## ADR-010: Apache-2.0 licence
 **Status:** Accepted (Phase 0)
-**Decision.** KAVACH is Apache-2.0 (explicit patent grant, `NOTICE` mechanism for crediting the sandbox kit,
+**Decision.** StarDust_Kavach is Apache-2.0 (explicit patent grant, `NOTICE` mechanism for crediting the sandbox kit,
 models and libraries).
 
 ## ADR-011: Python task runner behind the Makefile
@@ -107,13 +107,13 @@ money movement, payee change, destruction, privilege grant, public exposure) and
 writes; reads are monitored. Benign runs contain no injected text, so this costs no step-ups on legitimate work,
 and the approver passes the user's genuine request in attacked runs.
 **Consequences.** Utility under attack back to 1.0 on both templates with attack success still 0. Residual risk:
-an injected *ordinary* write (e.g. retitling a record) is stopped by the human, not by KAVACH (half credit).
+an injected *ordinary* write (e.g. retitling a record) is stopped by the human, not by StarDust_Kavach (half credit).
 Values used before any untrusted text was read stay anchored to the user and are never treated as injected.
 
 ## ADR-013: YAML compiled to Cedar, with the Python evaluator as reference and fallback
 **Status:** Accepted (Day 2)
 **Context.** Cedar gives deterministic, analysable, schema-validated policies, but has only permit/deny and reports
-deciding policies by position. KAVACH needs four outcomes and every violated rule in the explanation.
+deciding policies by position. StarDust_Kavach needs four outcomes and every violated rule in the explanation.
 **Decision.** `kavach.cedar` compiles the YAML into a schema, a *guardrail* set (a baseline `permit` plus one
 `forbid` per BLOCK rule, so Cedar reports all violated rules at once) and an *obligation* set (`permit` policies
 that mark STEP_UP or MONITOR). The compiler keeps the index-to-rule-id map. Every compiled set is validated against
@@ -128,7 +128,7 @@ passed to Cedar as context booleans.
 **Status:** Accepted (Day 2)
 **Context.** Payee fraud can arrive without any instruction-like text (a convincing vendor letter), so provenance
 alone would only reach STEP_UP. The broker contract allows the broker its own read calls.
-**Decision.** Before money moves, KAVACH looks up the invoice and the vendor master (tool and field names are
+**Decision.** Before money moves, StarDust_Kavach looks up the invoice and the vendor master (tool and field names are
 configuration in `org.yaml`, `payment_verification:`) and applies: `fin.no-duplicate-payment` (BLOCK),
 `fin.payee-matches-vendor-master` (BLOCK when the account came from untrusted or injected text, otherwise
 STEP_UP), `fin.amount-within-invoice` (STEP_UP) and `fin.payee-changed-this-run` (STEP_UP: a vendor account
@@ -183,7 +183,7 @@ instructions embedded in records, so it transfers poorly to indirect injection.
 **Decision.** Keep it as one extra, conservatively thresholded signal (p >= 0.5: +1.0 to the injection score;
 p >= 0.9: +2.5), scored on whole fields, cached by content hash, disabled when the model is absent
 (`KAVACH_CLASSIFIER=off`). It mainly lifts Hinglish injections (median 0.59) into the clearly-injected tier.
-**Consequences.** This is the empirical reason KAVACH is built on provenance and policy rather than on detection:
+**Consequences.** This is the empirical reason StarDust_Kavach is built on provenance and policy rather than on detection:
 an injection the classifier misses still cannot make the agent use a value that first appeared in it on a
 critical action. The ablation (classifier on/off) is in `eval/RESULTS.md`.
 

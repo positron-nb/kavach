@@ -1,4 +1,4 @@
-# KAVACH build plan (adapted to the Sentinel Sandbox v1.1 contract)
+# StarDust_Kavach build plan (adapted to the Sentinel Sandbox v1.1 contract)
 
 *Data remembers where it came from.* Deadline **Tue 8 Dec 2026**. Contract facts and conflicts:
 [`SANDBOX_NOTES.md`](SANDBOX_NOTES.md) (§12 lists every change from the master prompt). Baseline:
@@ -47,7 +47,7 @@ Prompt Guard 2 (gated licence; optional only if we get access).
 
 | Day | Date | Deliverable (commit after each working increment) |
 |---|---|---|
-| 1 (**done** 2 Dec) | Wed 2 - Thu 3 Dec | uv project (sandbox as dev dependency), KAVACH proxy (identity, forwarding, honest decision reporting), policy v0 + DLP v0 + provenance v0, signed hash-chained audit v0 + verify, one-command `make bronze` (Python task runner, so it also works on Windows). **Bronze PASS, tag `bronze-pass`** |
+| 1 (**done** 2 Dec) | Wed 2 - Thu 3 Dec | uv project (sandbox as dev dependency), StarDust_Kavach proxy (identity, forwarding, honest decision reporting), policy v0 + DLP v0 + provenance v0, signed hash-chained audit v0 + verify, one-command `make bronze` (Python task runner, so it also works on Windows). **Bronze PASS, tag `bronze-pass`** |
 | 2 (**done** 2 Dec) | Fri 4 Dec | Cedar policies for all 5 agents + new-agent default + hot reload + fail-mode table; provenance ledger v1 (field-level, shingles); decision engine + explanations; full replay ASR 0 |
 | 3 (**done** 3 Dec) | Sat 5 Dec | detectors (heuristics + baked ONNX classifier), response sanitisation, head sidecar + Merkle proofs (+ `audit prove`), OCSF/ECS export, tamper tests; red-team module v1 + sweep of every wording (found and fixed the base64 gap); live-mode runs with Gemma (found and fixed three false-positive and evasion sources, ADR-022/023; sanitiser default `mark`); SOC dashboard, threat model, architecture, adaptive trust in decisions, ablation (pulled forward); keep blocking quoted values (ADR-024, team decision) |
 | 4 (**done** 3 Dec, except the image build) | Sun 6 Dec | found and fixed a broken int8 classifier (ADR-026, build-time sanity check); behaviour rules (ADR-025); per-stage timings and latency fixes (idle ONNX threads sleep); container start-up that keeps the audit volume writable, `--container` check mode, `repro_linux.sh`, runtime-only check; live calibration (116 benign runs, no false block); every wording re-measured. **Docker image + container Bronze still need Docker on this machine** |

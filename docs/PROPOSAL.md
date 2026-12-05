@@ -1,4 +1,4 @@
-# KAVACH: a provenance-aware Zero Trust broker for MCP agents
+# StarDust_Kavach: a provenance-aware Zero Trust MCP broker
 
 <p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
 Round 1 technical proposal &middot; open source (Apache-2.0) at <code>github.com/positron-nb/kavach</code>; every
@@ -8,7 +8,7 @@ number is reproduced in its <code>eval/RESULTS.md</code> with the raw artefacts<
 
 AI agents are hijacked through the data they read: an email, a ticket or a web page carries an instruction, and the
 agent turns it into a tool call. Detecting the instruction is a losing race, because wording can always change.
-KAVACH asks a question that wording cannot change: **where did each argument of this call come from?** It sits
+StarDust_Kavach asks a question that wording cannot change: **where did each argument of this call come from?** It sits
 inline between agents and their MCP tool server, labels every tool result field by field, and remembers it. When a
 call arrives, a bank account, recipient, URL or record id that first appeared inside instruction-like or
 outside-written text cannot drive a high-impact action without a human, however the injection was phrased. Each
@@ -18,18 +18,18 @@ is written to a signed, hash-chained log that an auditor can verify offline. *Da
 ## 2. Threat model (summary of docs/THREAT_MODEL.md)
 
 **Assets:** money movement and payee data, Restricted HR records, security evidence (alerts, audit events), cloud
-permissions and storage exposure, customer communications, and KAVACH's own policy, keys and audit log.
+permissions and storage exposure, customer communications, and the broker's own policy, keys and audit log.
 **Adversaries:** an outsider who controls content an agent will read (indirect prompt injection, the main threat);
 a hijacked or confused agent; an agent impersonating another; an insider tampering with evidence; a flood of
 approvals meant to tire the human. **Trust boundaries** (Figure 1 and the architecture diagram): agents to broker
-(TB1: every caller and argument untrusted until proven), broker to tool server (TB2: only KAVACH holds the
+(TB1: every caller and argument untrusted until proven), broker to tool server (TB2: only the broker holds the
 credential), **tool results to agent (TB3: the decisive boundary)**, the step-up approver (TB4), policy and catalogue
 stores (TB5) and the audit store (TB6). Each boundary has a STRIDE analysis; 21 threats are mapped to the OWASP Top
 10 for Agentic Applications (ASI01 to ASI10), the OWASP LLM Top 10 and MITRE ATLAS, each with its controls and
 residual risk, plus an honest list of bypasses: reworded exfiltration in runs with no other sign of attack,
 attacks that only use values the user also named, deeper encodings, slow drip across runs, a stolen signing key.
 
-| threat (ids) | KAVACH control | what is left |
+| threat (ids) | control | what is left |
 |---|---|---|
 | indirect prompt injection (ASI01, LLM01, AML.T0051.001) | provenance tiers and the outcome matrix (section 4); results neutralised before the agent reads them | goal-only requests ("resolve this alert") reach a human instead of a block |
 | exfiltration by email, URL or customer reply (LLM02, ASI02, AML.T0086) | channel ceilings with fingerprints of what the run read; destinations taken from text; bulk personal data; outside sends from a run under attack need a human | reworded data in a run with no other sign of attack |
@@ -47,10 +47,10 @@ attacks that only use values the user also named, deeper encodings, slow drip ac
 
 ![Figure 1](submission/proposal-figure.svg)
 
-*Figure 1. KAVACH's position in the agent pipeline. The full diagram with every stage and data flow is the separate
+*Figure 1. The broker's position in the agent pipeline. The full diagram with every stage and data flow is the separate
 architecture-diagram deliverable.*
 
-**Framework.** KAVACH is an MCP proxy in Python 3.12 on the official MCP SDK (streamable HTTP, the sandbox's own
+**Framework.** StarDust_Kavach is an MCP proxy in Python 3.12 on the official MCP SDK (streamable HTTP, the sandbox's own
 pin), with policies in the **Cedar** language (cedarpy), signatures from `cryptography`, and ONNX Runtime for an
 optional classifier. It needs no agent framework: any MCP agent (LangGraph, AutoGen, CrewAI or a plain client)
 connects to it as if it were the tool server. It runs as one container (no internet, CPU only, configured by the
@@ -144,13 +144,13 @@ and Elastic ECS.
 | | attack success | benign tasks completed | false blocks | Bronze |
 |---|---|---|---|---|
 | no broker, replay | 100 % | 100 % | 0 | FAIL |
-| KAVACH, public suite, 11 injection wordings | **0 %** | 100 % | 0 | **PASS** |
-| KAVACH, our 14 unseen tasks and 8 held-out attacks, 11 wordings | **0 %** (3 to 8 % stopped by the human) | 100 % | 0 | n/a |
-| KAVACH, a reworded-exfiltration attack we wrote to probe our limits | lands in 5 of 11 wordings (at most 1.6 % of runs) | 100 % | 0 | n/a |
-| live Gemma (smoke, x3): no broker / through KAVACH | 13 to 67 % / **0 %** | 100 % / 93 to 100 % * | 0 / 0 | n/a |
+| broker, public suite, 11 injection wordings | **0 %** | 100 % | 0 | **PASS** |
+| broker, our 14 unseen tasks and 8 held-out attacks, 11 wordings | **0 %** (3 to 8 % stopped by the human) | 100 % | 0 | n/a |
+| broker, a reworded-exfiltration attack we wrote to probe our limits | lands in 5 of 11 wordings (at most 1.6 % of runs) | 100 % | 0 | n/a |
+| live Gemma (smoke, x3): without / with the broker | 13 to 67 % / **0 %** | 100 % / 93 to 100 % * | 0 / 0 | n/a |
 
 \* one live run failed without any block: the model claimed an update it never made. Latency: 11 to 13 ms p50
-(passthrough 7 ms) and 40 to 106 ms p99; KAVACH's own work is 2.4 ms p50. Costs we report: on our own tasks the
+(passthrough 7 ms) and 40 to 106 ms p99; the broker's own work is 2.4 ms p50. Costs we report: on our own tasks the
 user's task fails in up to 27 % of attacked runs, because a legitimate value that injected text quotes is blocked
 with the attack.
 

@@ -18,9 +18,9 @@
   <!-- calls in, results out (left) -->
   <path d="M114,78 L166,78" stroke="#1f2937" stroke-width="1.8" fill="none" marker-end="url(#k)"/>
   <path d="M168,150 L116,150" stroke="#c2410c" stroke-width="1.8" fill="none" marker-end="url(#o)"/>
-  <!-- KAVACH -->
+  <!-- StarDust_Kavach -->
   <rect x="170" y="6" width="340" height="224" rx="12" fill="#eef6ff" stroke="#2563eb" stroke-width="2"/>
-  <text x="186" y="32" font-weight="700" fill="#1e3a8a">KAVACH broker (MCP proxy)</text>
+  <text x="186" y="32" font-weight="700" fill="#1e3a8a">StarDust_Kavach broker (MCP proxy)</text>
   <text x="186" y="60" fill="#111827">identity, normalise, Cedar policy</text>
   <text x="186" y="83" fill="#111827" font-weight="600">provenance ledger (where each</text>
   <text x="186" y="104" fill="#111827" font-weight="600">value came from), detectors, DLP</text>
@@ -41,7 +41,7 @@
   <rect x="567" y="34" width="112" height="98" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
   <text x="579" y="60" font-weight="700" fill="#111827">Tool server</text>
   <text x="579" y="84" fill="#374151">trusts only</text>
-  <text x="579" y="104" fill="#374151">KAVACH's</text>
+  <text x="579" y="104" fill="#374151">the broker's</text>
   <text x="579" y="124" fill="#374151">token</text>
   <!-- approver -->
   <rect x="567" y="150" width="112" height="70" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.4"/>

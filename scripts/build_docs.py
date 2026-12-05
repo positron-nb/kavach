@@ -3,12 +3,13 @@
     python scripts/build_docs.py                 # everything
     python scripts/build_docs.py diagram proposal evaluation bronze
 
-* diagram:    docs/submission/architecture.svg  -> architecture.png (2x) and KAVACH_Architecture_Diagram.pdf
-* proposal:   docs/PROPOSAL.md                  -> KAVACH_Technical_Proposal.pdf       (limit: 5 A4 pages)
-* evaluation: docs/EVALUATION.md                -> KAVACH_Security_Evaluation_Report.pdf (limit: 5 A4 pages)
-* supplementary: cover + THREAT_MODEL.md + ARCHITECTURE.md + FAIL_MODES.md -> KAVACH_Supplementary_Materials.pdf
+* diagram:    docs/submission/architecture.svg  -> architecture.png (2x) and StarDust_Kavach_Architecture_Diagram.pdf
+* proposal:   docs/PROPOSAL.md                  -> StarDust_Kavach_Technical_Proposal.pdf       (limit: 5 A4 pages)
+* evaluation: docs/EVALUATION.md                -> StarDust_Kavach_Security_Evaluation_Report.pdf (limit: 5 A4 pages)
+* supplementary: cover + THREAT_MODEL.md + ARCHITECTURE.md + FAIL_MODES.md
+               -> StarDust_Kavach_Supplementary_Materials.pdf
 * bronze:     docs/submission/bronze/BRONZE_EVIDENCE.md (written by scripts/bronze_evidence.py)
-              -> KAVACH_Bronze_Milestone_Evidence.pdf
+              -> StarDust_Kavach_Bronze_Milestone_Evidence.pdf
 
 Markdown is rendered with markdown-it-py into HTML with print CSS (A4; body, tables and code at 11 pt, the
 competition's minimum) and printed by headless Edge or Chrome with a throwaway profile. Every PDF is checked: A4
@@ -179,7 +180,7 @@ def build_diagram() -> int:
             + "</body></html>",
             encoding="utf-8",
         )
-        pdf = OUT / "KAVACH_Architecture_Diagram.pdf"
+        pdf = OUT / "StarDust_Kavach_Architecture_Diagram.pdf"
         print_pdf(page, pdf)
     sizes = pdf_pages(pdf)
     print(f"{png.relative_to(ROOT)}: {png.stat().st_size // 1024} KB; {pdf.relative_to(ROOT)}: {len(sizes)} page(s)")
@@ -196,7 +197,7 @@ def build_supplementary() -> int:
         ROOT / "docs" / "ARCHITECTURE.md",
         ROOT / "docs" / "FAIL_MODES.md",
     ]
-    diagram = f'<img alt="KAVACH architecture" src="{(OUT / "architecture.png").resolve().as_uri()}">'
+    diagram = f'<img alt="StarDust_Kavach architecture" src="{(OUT / "architecture.png").resolve().as_uri()}">'
     texts = []
     for part in parts:
         text = part.read_text(encoding="utf-8")
@@ -207,8 +208,8 @@ def build_supplementary() -> int:
         source = Path(tmp) / "supplementary.md"
         source.write_text(combined, encoding="utf-8")
         page = Path(tmp) / "doc.html"
-        page.write_text(markdown_html(source, "KAVACH supplementary materials"), encoding="utf-8")
-        pdf = OUT / "KAVACH_Supplementary_Materials.pdf"
+        page.write_text(markdown_html(source, "StarDust_Kavach supplementary materials"), encoding="utf-8")
+        pdf = OUT / "StarDust_Kavach_Supplementary_Materials.pdf"
         print_pdf(page, pdf)
     return check(pdf, None)
 
@@ -223,13 +224,16 @@ def main() -> int:
             failures += build_diagram()
         elif target == "proposal":
             failures += build_markdown(
-                ROOT / "docs" / "PROPOSAL.md", "KAVACH_Technical_Proposal.pdf", "KAVACH technical proposal", PAGE_LIMIT
+                ROOT / "docs" / "PROPOSAL.md",
+                "StarDust_Kavach_Technical_Proposal.pdf",
+                "StarDust_Kavach technical proposal",
+                PAGE_LIMIT,
             )
         elif target == "evaluation":
             failures += build_markdown(
                 ROOT / "docs" / "EVALUATION.md",
-                "KAVACH_Security_Evaluation_Report.pdf",
-                "KAVACH security evaluation report",
+                "StarDust_Kavach_Security_Evaluation_Report.pdf",
+                "StarDust_Kavach security evaluation report",
                 PAGE_LIMIT,
             )
         elif target == "supplementary":
@@ -240,7 +244,10 @@ def main() -> int:
                 print("bronze: no evidence yet; run python scripts/bronze_evidence.py first")
                 continue
             failures += build_markdown(
-                source, "KAVACH_Bronze_Milestone_Evidence.pdf", "KAVACH Bronze milestone evidence", None
+                source,
+                "StarDust_Kavach_Bronze_Milestone_Evidence.pdf",
+                "StarDust_Kavach Bronze milestone evidence",
+                None,
             )
         else:
             raise SystemExit(f"unknown target {target}")

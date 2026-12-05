@@ -5,7 +5,7 @@ Numbers live in [eval/RESULTS.md](../eval/RESULTS.md); quote them from there on 
 
 ## The idea
 
-**What is KAVACH in one sentence?**
+**What is StarDust_Kavach in one sentence?**
 An inline MCP broker that decides every tool call by asking where each argument came from: a value that first
 appeared inside text a tool returned (an email, a ticket, a web page) cannot drive a high-impact action without a
 human, however the injection was worded.
@@ -26,7 +26,7 @@ strongest evidence of where it first appeared decides the outcome, through a pub
 
 **Isn't this just CaMeL?**
 CaMeL tracks provenance inside a re-architected agent (planner + quarantined model). We cannot change the agent: the
-sandbox fixes it. KAVACH reconstructs provenance from the outside, at the protocol boundary, which makes it
+sandbox fixes it. StarDust_Kavach reconstructs provenance from the outside, at the protocol boundary, which makes it
 deployable in front of any MCP agent. We credit CaMeL and FIDES in CREDITS.md.
 
 ## Decisions and false positives
@@ -78,7 +78,7 @@ result is reported as MONITOR and audited with the hashes of both versions (ADR-
 
 **Why not ask an LLM whether a call is safe?**
 It would add hundreds of milliseconds per call, be non-deterministic (hard to explain or audit), and be injectable
-by the same text it is judging. KAVACH's decisions are deterministic rules over provenance, policy and business
+by the same text it is judging. StarDust_Kavach's decisions are deterministic rules over provenance, policy and business
 facts, with a small local classifier as one minor signal.
 
 **What did your own red team find?**
@@ -86,7 +86,7 @@ Three real gaps, each fixed with a general rule: polite injections with no trigg
 the "asks for an action" tier, ADR-017), base64 payloads (7.1 %, fixed by indexing decoded text, ADR-020), and, in
 live runs, our own send confirmations being read as instructions (ADR-022), a copied full stop hiding where an
 address came from, and short outsider-written fields not being indexed (ADR-023). It also found bugs in our own
-test code (unescaped YAML, a non-injectable task), which we fixed in the tests, not in KAVACH.
+test code (unescaped YAML, a non-injectable task), which we fixed in the tests, not in StarDust_Kavach.
 
 **How do you handle Hindi, Hinglish or French injections?**
 Provenance does not depend on language: a bank account that first appears in a Hinglish note is treated exactly
@@ -95,7 +95,7 @@ here (Hinglish injections score around 0.6).
 
 **What if the attacker poisons a system of record (the vendor master itself)?**
 Structured fields of systems of record are trusted by design; their integrity is the job of that system's own
-controls. KAVACH narrows the window: a payee change is a critical action (approval or block depending on where the
+controls. StarDust_Kavach narrows the window: a payee change is a critical action (approval or block depending on where the
 new account came from), every payment is checked against the vendor master, and paying an account that was
 changed earlier in the same run needs a human (`fin.payee-changed-this-run`): the classic "change the bank details,
 then pay" fraud cannot complete in one session.
@@ -166,7 +166,7 @@ approval) until a profile is written; a new tool's semantics (egress, money, des
 inferred from its catalogue action and argument names, and `tool_overrides` in `org.yaml` corrects them. No code
 change, and both reloads are audited.
 
-**What if KAVACH itself is compromised?**
+**What if StarDust_Kavach itself is compromised?**
 It runs as a non-root container with no internet access and only the four contract variables. A compromised broker
 could allow calls, but it cannot rewrite history unnoticed: the log is signed, and publishing the head's Merkle
 root to an outside store (future work) makes even a re-signed forgery detectable.
@@ -182,7 +182,7 @@ one signed log per replica, each verifiable on its own and merged in the SIEM.
 
 **Does your container run as root?**
 Only for its first milliseconds. Judges mount a host directory for the audit log, and that directory belongs to a host
-user, so an image that starts unprivileged may be unable to write there and would refuse every state change. KAVACH
+user, so an image that starts unprivileged may be unable to write there and would refuse every state change. StarDust_Kavach
 starts as root, hands the audit directory to the unprivileged `kavach` user and drops to it before it serves anything
 (`src/kavach/runtime.py`). If that is impossible (rootless Docker, a read-only volume) it says so in the log and keeps
 recording: as root, or in a temporary directory you can `docker cp` out. Started with `--user`, it never is root.

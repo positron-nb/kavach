@@ -5,7 +5,7 @@
 
 The rules ask for "the command output ending in BRONZE: PASS and the commit it was produced from, and show the blocks
 in your audit log". This writes docs/submission/bronze/: the full `sentinel check` transcript, the judges' audit
-self-test, KAVACH's own verification, every BLOCK with its explanation (one line each, plus the complete signed
+self-test, StarDust_Kavach's own verification, every BLOCK with its explanation (one line each, plus the complete signed
 records of the two Bronze attacks), and the signed audit log itself so anyone can re-verify it. It then renders
 BRONZE_EVIDENCE.md to a PDF with scripts/build_docs.py.
 """
@@ -92,7 +92,7 @@ def main() -> int:
     stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     command = (
         "`make bronze` (or `python scripts/dev.py bronze`): starts the organisers' unmodified Sentinel Sandbox v1.1 "
-        "tool server and KAVACH, runs `sentinel check --suite bronze`, then the judges' audit self-test "
+        "tool server and StarDust_Kavach, runs `sentinel check --suite bronze`, then the judges' audit self-test "
         "(`sentinel audit test`) and `kavach audit verify`"
     )
     tree = "clean" if not dirty else "with uncommitted changes to tracked files (see git status)"
@@ -101,7 +101,7 @@ def main() -> int:
     else:
         commit_row = f"`{commit}` (working tree {tree})"
     md = (
-        f"""# KAVACH: Bronze milestone evidence
+        f"""# StarDust_Kavach: Bronze milestone evidence
 
 <p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic
 Enterprise</i> &middot; Round 1</p>

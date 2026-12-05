@@ -1,4 +1,4 @@
-# KAVACH: supplementary materials
+# StarDust_Kavach: supplementary materials
 
 <p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic
 Enterprise</i></p>
@@ -13,6 +13,6 @@ guidelines ask. Everything in it is generated from the repository's own files, w
 | 3. Fail modes | what the broker does when it cannot evaluate a call, per tool, generated from the code | `docs/FAIL_MODES.md` |
 
 **Reproducing.** The README's one command (`make bronze`, or `python scripts/dev.py bronze` on any OS) runs the
-organisers' unmodified Sentinel Sandbox against KAVACH and ends in `BRONZE: PASS` and `AUDIT: PASS`. Results and
+organisers' unmodified Sentinel Sandbox against StarDust_Kavach and ends in `BRONZE: PASS` and `AUDIT: PASS`. Results and
 the raw artefacts behind every number are in `eval/RESULTS.md` and `eval/results/`; design decisions, including what
 we got wrong and how we found it, are in `docs/DECISIONS.md`.

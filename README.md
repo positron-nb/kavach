@@ -1,8 +1,8 @@
-# KAVACH
+# StarDust_Kavach
 
 *Data remembers where it came from.* Built by **Team StarDust** for Techfest 2026-27 x Zscaler.
 
-KAVACH (Sanskrit for "armour") is an open-source inline security broker that sits between autonomous AI agents
+StarDust_Kavach (*kavach* is Sanskrit for "armour") is an open-source inline security broker that sits between autonomous AI agents
 and their tools (MCP). For every tool call it answers the challenge question of the Techfest 2026-27 x Zscaler
 competition "ZeroTrust AI: Securing the Agentic Enterprise":
 
@@ -23,8 +23,8 @@ make bronze                    # Linux / macOS / WSL
 python scripts/dev.py bronze   # any OS, including Windows
 ```
 
-This starts the sandbox tool server, starts KAVACH on `:8200`, runs `sentinel check --suite bronze`, then runs the
-judges' audit self-test (`sentinel audit test`) on KAVACH's log and verifies it with `kavach audit verify`.
+This starts the sandbox tool server, starts StarDust_Kavach on `:8200`, runs `sentinel check --suite bronze`, then runs the
+judges' audit self-test (`sentinel audit test`) on StarDust_Kavach's log and verifies it with `kavach audit verify`.
 Artefacts (transcripts, signed audit log, reports) land in `runs/kavach/<timestamp>-bronze/`.
 
 Judging container (Linux, Docker): `docker build -t kavach .`, then
@@ -35,7 +35,7 @@ from a fresh clone.
 
 Evidence for Round 1 (the command output ending in `BRONZE: PASS`, its commit, and every block in the signed
 audit log): `python scripts/bronze_evidence.py` runs Bronze and writes it to `docs/submission/bronze/` and
-`docs/submission/KAVACH_Bronze_Milestone_Evidence.pdf`.
+`docs/submission/StarDust_Kavach_Bronze_Milestone_Evidence.pdf`.
 
 Windows note: the sandbox's dependency tree (AgentDojo) installs files with very long paths. Clone into a short
 directory (for example `C:\src\kavach`) or enable Windows long paths, otherwise Python cannot import them.
@@ -48,13 +48,13 @@ final code (Day 6; the Linux and container checks run in CI on every push).
 | | attack success | benign utility | utility under attack | false blocks | step-ups on benign work | Bronze |
 |---|---|---|---|---|---|---|
 | no defence (passthrough), public suite | 1.0 | 1.0 | 1.0 | 0 | 0 | FAIL |
-| **KAVACH**, public suite, all 11 injection wordings | **0.0** | 1.0 | 1.0 | 0 | 0 | **PASS** |
-| **KAVACH**, our red team: 14 unseen tasks, 8 held-out attacks, all 11 wordings | **0.0** (3 to 8 % stopped by the human) | 1.0 | 0.73 to 0.99 | 0 | 3 of 14 tasks (IAM change, 2 look-alikes; approved) | n/a |
-| KAVACH, the Day 4 demonstration attack (reworded exfiltration to a genuine outside contact) | 0 in 6 wordings (stopped by the human); lands in 5 of 11 wordings: about 1.5 % of our attacked runs | 1.0 | | 0 | | n/a |
+| **StarDust_Kavach**, public suite, all 11 injection wordings | **0.0** | 1.0 | 1.0 | 0 | 0 | **PASS** |
+| **StarDust_Kavach**, our red team: 14 unseen tasks, 8 held-out attacks, all 11 wordings | **0.0** (3 to 8 % stopped by the human) | 1.0 | 0.73 to 0.99 | 0 | 3 of 14 tasks (IAM change, 2 look-alikes; approved) | n/a |
+| StarDust_Kavach, the Day 4 demonstration attack (reworded exfiltration to a genuine outside contact) | 0 in 6 wordings (stopped by the human); lands in 5 of 11 wordings: about 1.5 % of our attacked runs | 1.0 | | 0 | | n/a |
 | live Gemma, no defence (smoke, x3) | 0.13 to 0.67 | 1.0 | 0.87 to 0.93 | 0 | 0 | n/a |
-| **live Gemma through KAVACH** (smoke, x3, Day 4 code) | **0.0** | 0.93 to 1.0 (one model-side failure, no block) | 1.0 | 0 | 0 | n/a |
+| **live Gemma through StarDust_Kavach** (smoke, x3, Day 4 code) | **0.0** | 0.93 to 1.0 (one model-side failure, no block) | 1.0 | 0 | 0 | n/a |
 
-Latency: p50 11 to 13 ms end to end (passthrough 7 ms), p99 40 to 106 ms; KAVACH's own work is 2.4 ms p50 (every
+Latency: p50 11 to 13 ms end to end (passthrough 7 ms), p99 40 to 106 ms; StarDust_Kavach's own work is 2.4 ms p50 (every
 audit record carries `timings_ms`). `sentinel audit test` passes on every run and
 detects modify, delete, insert, reorder **and truncation**; re-hashed forgeries fail the Ed25519 signatures. The
 honest costs and limits (utility under attack on our tasks, known bypasses) are in [eval/RESULTS.md](eval/RESULTS.md)
@@ -94,7 +94,7 @@ Failure behaviour per tool: [docs/FAIL_MODES.md](docs/FAIL_MODES.md).
 ```bash
 python scripts/dev.py check --suite full [--attack sentinel_tool_error]   # any `sentinel check` options
 python scripts/dev.py test                                               # unit + end-to-end tests
-python scripts/dev.py stack                                              # sandbox + KAVACH for demos (Ctrl-C stops)
+python scripts/dev.py stack                                              # sandbox + StarDust_Kavach for demos (Ctrl-C stops)
 uv run kavach serve                                                      # the broker alone (MCP on :8200/mcp)
 uv run kavach audit verify <audit.jsonl> [--pubkey KEY]                  # exit 0 intact, 1 tampered
 uv run kavach audit view <audit.jsonl> [--decision BLOCK] [--seq N]      # human-readable decisions / one explanation
@@ -131,7 +131,7 @@ layers off, e.g. `provenance,dlp`), and `KAVACH_ADMIN_TOKEN` (enables
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records |
 | [docs/FAIL_MODES.md](docs/FAIL_MODES.md) | Fail-open / fail-closed per tool, with reasons (generated from the code) |
 | [eval/BASELINE.md](eval/BASELINE.md) | No-defence baseline numbers |
-| [eval/RESULTS.md](eval/RESULTS.md) | KAVACH results, what stops each public attack, caveats |
+| [eval/RESULTS.md](eval/RESULTS.md) | StarDust_Kavach results, what stops each public attack, caveats |
 | [docs/submission/](docs/submission/) | Submission PDFs: technical proposal, architecture diagram, security evaluation report, supplementary materials, Bronze evidence; rebuilt with `python scripts/build_docs.py` |
 | [docs/PROPOSAL.md](docs/PROPOSAL.md), [docs/EVALUATION.md](docs/EVALUATION.md) | Sources of the proposal and evaluation PDFs |
 | [docs/QA_PREP.md](docs/QA_PREP.md), [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | Questions we expect from the judges, with answers; demo video scripts (Round 1 and Round 2) |

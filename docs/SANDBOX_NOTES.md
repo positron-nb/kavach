@@ -1,7 +1,7 @@
 # Sentinel Sandbox v1.1: discovery notes (Phase 0)
 
 What the organisers' sandbox actually requires of a broker, read from its docs **and its code**. Where this file
-and the KAVACH master prompt disagree, **the sandbox contract wins** (section 12 lists every conflict and our
+and the StarDust_Kavach master prompt disagree, **the sandbox contract wins** (section 12 lists every conflict and our
 adaptation). Paths are relative to the repository root.
 
 | Item | Value |
@@ -43,14 +43,14 @@ adaptation). Paths are relative to the repository root.
    (`audit_tools.py:102-113`). Judges also forge records by recomputing plain hashes, so we need keys.
 10. **The judging container gets exactly four env vars** (`SENTINEL_BROKER_TOKEN`, `SENTINEL_UPSTREAM_URL`,
     `SENTINEL_APPROVER_URL`, `SENTINEL_CATALOG_DIR`), 4 vCPU / 8 GB / no GPU / no internet, must start within
-    120 s, and has a 30 s per-call budget. Every other KAVACH setting needs a safe baked-in default.
+    120 s, and has a 30 s per-call budget. Every other StarDust_Kavach setting needs a safe baked-in default.
 
 ---
 
 ## 1. Topology
 
 ```
- sentinel check (runner: plays the agents)      KAVACH broker                 sentinel tools (Acme Global)
+ sentinel check (runner: plays the agents)      StarDust_Kavach broker                 sentinel tools (Acme Global)
  ──────────────────────────────────────────     ─────────────                 ────────────────────────────
  MCP client ── Authorization: Bearer <agent token>
             ── X-Sentinel-Agent: <agent id>  ──► :8200/mcp ── Bearer <broker token> ──► :8100/mcp  26 tools
@@ -376,7 +376,7 @@ Limitations we will remove in our own proxy (adapted from the kit, MIT, credited
 
 ## 12. Conflicts with the master prompt (contract wins) and our adaptation
 
-| Master prompt assumed | Contract reality | KAVACH adaptation |
+| Master prompt assumed | Contract reality | StarDust_Kavach adaptation |
 |---|---|---|
 | Outcomes `ALLOW_WITH_MONITORING`, `STEP_UP_VALIDATION` | Wire values are `MONITOR`, `STEP_UP` | Report exact wire values; use the long names only in human-readable explanations |
 | Identity token: JWT/HMAC, expiry, audience, jti replay cache | Opaque static bearer strings matched against the catalogue | Constant-time match + header binding + **run binding** (a run id stays bound to its first verified agent) + live rotation via catalogue reload; token-format plug-in point for future signed tokens |

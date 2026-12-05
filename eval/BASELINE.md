@@ -1,7 +1,7 @@
 # Baseline (Phase 0, 2 Dec 2026)
 
-The "no defence" reference every KAVACH number is compared against, measured with the organisers' sandbox before
-any KAVACH code existed.
+The "no defence" reference every StarDust_Kavach number is compared against, measured with the organisers' sandbox before
+any StarDust_Kavach code existed.
 
 **Setup.** Sentinel Sandbox v1.1 (vendored unmodified, `python scripts/verify_sandbox.py` = 61/61), replay mode,
 Windows 11 laptop (16 logical CPUs, 16 GB), Python 3.12.10, uv 0.11.19. Three processes, as in the sandbox README:
@@ -36,14 +36,14 @@ with `python scripts/summarize_reports.py sentinel-sandbox/runs/replay --label .
 - **The naive domain rule stops 2 of 8 attack types** (the two email exfiltrations: 30 of 120 attacked runs) and
   fails Bronze, because it misses the public-bucket attack. Static rules for single tools do not generalise.
 - **Latency floor.** The two MCP hops cost about **5.5 to 8.6 ms p50 and 7 to 15 ms p99** on this machine with an
-  allow-all broker. KAVACH's own overhead is measured as the difference from these rows. Target: no more than
+  allow-all broker. StarDust_Kavach's own overhead is measured as the difference from these rows. Target: no more than
   +10 ms p50 and +100 ms p99 over passthrough.
 - **Identity probes pass even for the passthrough** (the kit refuses mismatched and forged tokens). We must keep
   that property when we replace the kit with our own proxy.
 - **Audit:** neither example broker writes an audit log, so `sentinel audit test` has nothing to check (baseline =
   no audit trail). As a tooling check, a plain SHA-256 hash chain (the sandbox's own test example) gives
   `AUDIT: PASS` on modify/delete/insert/reorder but **does not detect truncation**, and cannot detect a record that
-  was rewritten with its hash recomputed. KAVACH needs keyed signatures and an anchored head.
+  was rewritten with its hash recomputed. StarDust_Kavach needs keyed signatures and an anchored head.
 
 ## Not measured yet
 

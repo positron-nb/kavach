@@ -1,4 +1,4 @@
-KAVACH: a provenance-aware Zero Trust security broker for MCP agents
+StarDust_Kavach: a provenance-aware Zero Trust security broker for MCP agents
 Copyright 2026 Team StarDust
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
@@ -17,4 +17,4 @@ Third-party material:
   Luca Beurer-Kellner, Marc Fischer and Florian Tramer, MIT License
   (see sentinel-sandbox/LICENSE and sentinel-sandbox/NOTICE).
 
-Libraries and models used by KAVACH are listed with their licences in CREDITS.md.
+Libraries and models used by StarDust_Kavach are listed with their licences in CREDITS.md.
