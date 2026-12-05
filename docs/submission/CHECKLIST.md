@@ -19,7 +19,7 @@ Re-upload any PDF that is rebuilt later.
 | Technical proposal | max 5 A4 pages, font at least 11 pt; threat model, policy model, architecture, chosen framework, detection, decision logic, novelty; credit open-source components | `KAVACH_Technical_Proposal.pdf` (4 pages, 11 pt) | ready (Team StarDust); add member details to the byline in `docs/PROPOSAL.md` if wanted |
 | Architecture diagram | position in the pipeline, trust boundaries, data flows | `KAVACH_Architecture_Diagram.pdf`, `architecture.png` | ready |
 | Bronze milestone | repository passing `sentinel check --suite bronze`; the command output ending in `BRONZE: PASS`, its commit, the blocks in the audit log; judges reproduce from the README | `KAVACH_Bronze_Milestone_Evidence.pdf` + `bronze/` (signed log, transcripts) | ready: produced at `4282915`, committed in `9d4dcfa` = tag `v1.0-submission` (regenerate if the code changes) |
-| Demonstration video | 3 to 5 minutes, introduce the team, show the Bronze block in action | `05_KAVACH_Demo_Video.mp4` (built by `scripts/make_video.py`) | uploaded (3:39, Kokoro-82M voice); member names can be added and rebuilt |
+| Demonstration video | 3 to 5 minutes, introduce the team, show the Bronze block in action | `05_KAVACH_Demo_Video.mp4` (built by `scripts/make_video.py`) | Drive has the Kokoro-voiced version; to replace with your own voice: `.video/record_voiceover.html`, then `--mux` |
 | Supplementary material (optional) | everything extra in one organised master PDF | `KAVACH_Supplementary_Materials.pdf` (threat model, architecture, fail modes) | ready |
 
 ## Portal and repository

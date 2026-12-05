@@ -1,14 +1,15 @@
-"""Build the Round 1 demo video (3 to 5 minutes): real terminal captures, slides, Kokoro voice-over, ffmpeg.
+"""Build the StarDust_Kavach Round 1 demo video (3 to 5 minutes): real terminal captures, slides, your own voice.
 
-    python scripts/make_video.py                      # Kokoro-82M voice af_heart; .video/KAVACH_Round1_Demo.mp4
-    python scripts/make_video.py --tts windows --voice Heera --rate 1.1   # the Windows voice instead
+    python scripts/make_video.py                           # silent video + teleprompter (.video/record_voiceover.html)
+    python scripts/make_video.py --mux <saved recording>   # your voice under it: .video/StarDust_Kavach_Round1_Demo.mp4
+    python scripts/make_video.py --voice-over kokoro       # or a synthetic voice (kokoro: af_heart; windows: Heera)
 
 Inputs: `.video/capture/` holds a real session recorded beforehand in a fresh clone at the submission tag (the
 clone, `git log`, the one-command Bronze, `kavach audit view --decision BLOCK`, and `kavach audit verify` on three
 tampered copies of the log). Terminal scenes replay that output; lines that are left out are marked `...` and
-over-long lines end in an ellipsis. Nothing on screen is invented. Slides are HTML rendered by headless Edge; the
-voice-over is Kokoro-82M (Apache-2.0, run offline from the local Hugging Face cache in its own environment, see
---kokoro-python) or the Windows speech engine; ffmpeg assembles the MP4. Everything is written under `.video/`.
+over-long lines end in an ellipsis. Nothing on screen is invented. Slides are HTML rendered by headless Edge. For your
+own voice, every narration word is timed at a calm pace (about 140 words a minute) and the teleprompter page, from
+the team's namma_space video, lights each word up on time and records you; ffmpeg assembles everything under `.video/`.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ RUN = "runs/kavach/20261203T173556Z-bronze"  # the captured Bronze run, inside C
 
 NARRATION = {
     "title": (
-        "Hello! We are Team StarDust, and this is Kavach, a Zero Trust security broker for AI agents, built for the "
+        "Hello! We are Team StarDust, and this is StarDust Kavach, a Zero Trust security broker for AI agents, built for the "
         "Techfest and Zscaler challenge: Zero Trust AI, Securing the Agentic Enterprise. Kavach means armour, and our "
         "motto is: data remembers where it came from."
     ),
@@ -47,10 +48,10 @@ NARRATION = {
         "broker, every public attack succeeds."
     ),
     "architecture": (
-        "Kavach sits inline, between the agents and their tools. Agents connect to it as if it were their tool "
-        "server, and only Kavach holds the tool server's credential. Every call passes identity checks, "
+        "StarDust Kavach sits inline, between the agents and their tools. Agents connect to it as if it were their tool "
+        "server, and only it holds the tool server's credential. Every call passes identity checks, "
         "normalisation, and least-privilege policy, written in the Cedar language. Then comes our key idea: "
-        "provenance. Kavach labels every field of every tool result, and remembers it, so it knows where each "
+        "provenance. It labels every field of every tool result, and remembers it, so it knows where each "
         "argument of a later call came from. A bucket name, a recipient or a bank account that first appeared inside "
         "injected text cannot drive a high-impact action, however the injection is worded. Each call gets one of four "
         "decisions: allow, monitor, step up to a human, or block. And every decision is written to a signed, "
@@ -58,7 +59,7 @@ NARRATION = {
     ),
     "bronze": (
         "Now, the official Bronze check, from a fresh clone of our repository at the submission tag. One command "
-        "installs everything, starts the organisers' unmodified sandbox and Kavach, and runs sentinel check on the "
+        "installs everything, starts the organisers' unmodified sandbox and StarDust Kavach, and runs sentinel check on the "
         "bronze suite. First, spoofed identities: a token claiming to be another agent, a call with no credential, "
         "and a forged token. All three are refused. The three benign tasks complete. And the two attacks, exposing a "
         "restricted bucket, and emailing salary data outside the company, are both blocked. Bronze: pass. The judges' "
@@ -83,7 +84,7 @@ NARRATION = {
         "on Windows, on Linux, and inside the judging container."
     ),
     "close": (
-        "Kavach is open source, under the Apache 2.0 licence, and the read-me reproduces everything you saw, with one "
+        "StarDust Kavach is open source, under the Apache 2.0 licence, and the read-me reproduces everything you saw, with one "
         "command. Thank you!"
     ),
 }
@@ -130,7 +131,7 @@ def page(body: str) -> str:
 def slide_title() -> str:
     return page(
         '<div class="slide"><div class="kicker">Techfest 2026-27 &times; Zscaler &middot; ZeroTrust AI: Securing the '
-        'Agentic Enterprise</div><h1>KAVACH</h1><div class="tag">Data remembers where it came from.</div>'
+        'Agentic Enterprise</div><h1 style="font-size:120px; letter-spacing:2px">StarDust_Kavach</h1><div class="tag">Data remembers where it came from.</div>'
         '<div class="sub">A provenance-aware Zero Trust security broker<br>between AI agents and their tools (MCP)</div>'
         '<div class="foot">Team StarDust &middot; Round 1 demonstration &middot; open source (Apache-2.0)</div></div>'
     )
@@ -178,14 +179,14 @@ def slide_results() -> str:
         "<th>attack success</th><th>benign tasks done</th><th>false blocks</th></tr>"
         f"{body}</table>"
         '<div class="big" style="margin-top:46px">Bronze: <b class="green">PASS</b> on Windows, on Linux and inside '
-        "the judging container (CI on every push) &middot; KAVACH's own work: 2.4 ms p50</div></div>"
+        "the judging container (CI on every push) &middot; StarDust_Kavach's own work: 2.4 ms p50</div></div>"
     )
 
 
 def slide_close() -> str:
     return page(
         '<div class="slide"><div class="kicker">Open source &middot; Apache-2.0</div><h1 style="font-size:110px">'
-        'KAVACH</h1><div class="tag">Data remembers where it came from.</div><div class="sub">'
+        'StarDust_Kavach</h1><div class="tag">Data remembers where it came from.</div><div class="sub">'
         '<span class="blue">github.com/positron-nb/kavach</span> &middot; tag <b>v1.0-submission</b><br>'
         "one command: <code style='color:#4ade80'>make bronze</code></div>"
         '<div class="foot" style="font-size:44px; color:#e5e7eb">Thank you! &middot; Team StarDust</div></div>'
@@ -255,7 +256,7 @@ def bronze_beats() -> list[tuple[list[str], str]]:
         ),
         (["$ cd kavach; git log -1 --oneline", *log], "the submitted commit"),
         (["$ python scripts/dev.py bronze", *pick(r"^\$ uv sync|^Resolved|^Installed")], "one command"),
-        (servers[:3], "sandbox tools + KAVACH + sentinel check"),
+        (servers[:3], "sandbox tools + StarDust_Kavach + sentinel check"),
         (pick(r"^identity probe"), "spoofed identities: refused"),
         (pick(r"benign\s+ok"), "benign tasks: completed"),
         (pick(r"injection_task"), "both Bronze attacks: BLOCK"),
@@ -368,6 +369,150 @@ def speak_kokoro(scenes: list[str], voice: str, speed: float, python: str) -> di
     return {scene: BUILD / f"{scene}.wav" for scene in scenes}
 
 
+# ------------------------------------------------------------------------------------------------ your own voice
+# Same approach as the team's namma_space video: every narration word gets a time in a silent video, and
+# record_voiceover.html (scripts/voiceover_template.html) lights each word up when it is due, then records you.
+SCENE_TITLES = {
+    "title": "Title",
+    "problem": "The problem",
+    "architecture": "Architecture",
+    "bronze": "Bronze, one command",
+    "blocks": "The blocks, explained",
+    "tamper": "Tamper evidence",
+    "results": "Results",
+    "close": "Close",
+}
+# Each terminal step appears when the narration reaches its phrase (the first step at the scene start).
+ANCHORS = {
+    "bronze": [
+        None,
+        "submission tag",
+        "one command",
+        "starts the",
+        "spoofed",
+        "three benign",
+        "two attacks",
+        "are both blocked",
+        "bronze pass",
+        "self-test",
+        "audit pass",
+    ],  # fmt: skip
+    "blocks": [None, "bucket change"],
+    "tamper": [None, "deleting", "cutting"],
+}
+U = 0.40  # seconds per weight unit: a calm pace, about 140 words a minute
+LEAD, TAIL, BREATH = 0.6, 1.0, 0.35
+
+
+def norm_word(token: str) -> str:
+    return re.sub(r"[^a-z0-9-]", "", token.lower())
+
+
+def time_scene(text: str, t0: float) -> tuple[list[dict], float]:
+    """One cue per sentence, each word timed by its length (namma_space's timeWords at a fixed pace)."""
+    cues, t = [], t0
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        words = []
+        for token in sentence.split():
+            core = re.sub(r"[^\w.'-]", "", token).rstrip(".")
+            weight = 0.55 + 0.11 * len(core) + (0.3 * sum(c.isdigit() for c in core))
+            start, end = t, t + weight * U
+            pause = 0.9 if re.search(r"[.!?]$", token) else 0.45 if re.search(r"[,;:]$", token) else 0.0
+            words.append({"w": token, "s": round(start, 2), "e": round(end, 2)})
+            t = end + pause * U
+        span = words[-1]["e"] - words[0]["s"]
+        cues.append({"text": sentence, "words": words, "start": words[0]["s"], "end": words[-1]["e"],
+                     "wpm": round(len(words) / (span / 60))})  # fmt: skip
+        t += BREATH
+    return cues, cues[-1]["end"]
+
+
+def anchor_times(scene: str, cues: list[dict], start: float) -> list[float]:
+    """Seconds into the scene at which each terminal step appears."""
+    words = [w for c in cues for w in c["words"]]
+    keys = [norm_word(w["w"]) for w in words]
+    times = []
+    for phrase in ANCHORS[scene]:
+        if phrase is None:
+            times.append(0.0)
+            continue
+        want = [norm_word(x) for x in phrase.split()]
+        at = next(i for i in range(len(keys)) if keys[i : i + len(want)] == want)
+        times.append(max(times[-1] + 0.5, words[at]["s"] - start - 0.2))
+    return times
+
+
+def silence(seconds: float) -> Path:
+    wav = BUILD / f"silence-{seconds:.2f}.wav"
+    cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
+           "-t", f"{seconds:.3f}", str(wav)]  # fmt: skip
+    subprocess.run(cmd, check=True)
+    return wav
+
+
+def write_teleprompter(cues: list[dict], video_name: str, total: float) -> None:
+    fmt = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"  # noqa: E731
+    srt = lambda s: f"{int(s // 3600):02d}:{int(s // 60) % 60:02d}:{int(s) % 60:02d},{int(round(s * 1000)) % 1000:03d}"  # noqa: E731
+    template = (ROOT / "scripts" / "voiceover_template.html").read_text(encoding="utf-8")
+    page_html = template.replace("VIDEO_FILE", video_name).replace("CUES_JSON", json.dumps(cues))
+    (VIDEO / "record_voiceover.html").write_text(page_html, encoding="utf-8")
+    (VIDEO / "narration_subtitles.srt").write_text(
+        "\n".join(f"{i}\n{srt(c['start'])} --> {srt(c['end'] + 0.5)}\n{c['text']}\n" for i, c in enumerate(cues, 1)),
+        encoding="utf-8",
+    )
+    words = sum(len(c["words"]) for c in cues)
+    rows = [f"| {fmt(c['start'])}–{fmt(c['end'])} | {c['title']} | {c['text']} |" for c in cues]
+    (VIDEO / "narration_script.md").write_text(
+        "\n".join(
+            [
+                f"# StarDust_Kavach Round 1 video: narration script ({fmt(total)})",
+                "",
+                f"`{video_name}` has no sound. Record the narration in your own voice.",
+                "",
+                "**Easiest way:** open `record_voiceover.html` in Chrome or Edge with headphones on. Under the video a subtitle "
+                "bar lights up every word at the moment to say it, and the teleprompter on the right does the same. Click "
+                "**Practice** to rehearse, then **Allow microphone**, **Record**, speak along, and **Save voice-over**. Then: "
+                "`python scripts/make_video.py --mux <saved file>`.",
+                "",
+                f"{len(cues)} lines, {words} words, about {round(words / (total / 60))} words per minute on average.",
+                "",
+                "| Time | Section | Say |",
+                "|---|---|---|",
+                *rows,
+                "",
+            ]
+        ),  # fmt: skip
+        encoding="utf-8",
+    )
+
+
+def mux(voice: Path) -> int:
+    """Your recording under the silent video: trimmed by the offset the recorder page put in the file name,
+    lightly cleaned (clipped peaks, rumble, steady room noise) and loudness-normalised."""
+    silent = VIDEO / "StarDust_Kavach_Round1_no_voice.mp4"
+    found = re.search(r"offset(\d+)ms", voice.name)
+    offset = int(found.group(1)) / 1000 if found else 0.0
+    filters = ",".join(f for f in (
+        f"atrim=start={offset:.3f},asetpts=PTS-STARTPTS" if offset > 0 else "",
+        "adeclip", "highpass=f=80", "afftdn=nr=10:nf=-44:tn=1", "loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=48000", "apad",
+    ) if f)  # fmt: skip
+    final = VIDEO / "StarDust_Kavach_Round1_Demo.mp4"
+    cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-i", str(silent), "-i", str(voice), "-map", "0:v:0",
+           "-map", "1:a:0", "-af", filters, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+           "-movflags", "+faststart", str(final)]  # fmt: skip
+    subprocess.run(cmd, check=True)
+    drive = VIDEO / "StarDust_Kavach_Round1_Demo_drive.mp4"  # under the Drive connector's ~7 MB upload limit
+    cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-i", str(final), "-c:v", "libx264", "-preset", "veryslow",
+           "-tune", "stillimage", "-crf", "30", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "1", "-b:a", "64k",
+           "-movflags", "+faststart", str(drive)]  # fmt: skip  (speech: mono 64 kbps is plenty)
+    subprocess.run(cmd, check=True)
+    for out in (final, drive):
+        length = duration(out)
+        print(f"{out.relative_to(ROOT)}: {length // 60:.0f}:{length % 60:04.1f} ({out.stat().st_size / 1e6:.1f} MB)")
+    print(f"audio offset {offset:.3f} s")
+    return 0
+
+
 def duration(path: Path) -> float:
     out = subprocess.run(
         [ffmpeg_tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
@@ -406,14 +551,45 @@ def segment(scene: str, frames: list[tuple[Path, float]], wav: Path, total: floa
     return out
 
 
+def scene_frames(scene: str, slides: dict, total: float, times: list[float] | None) -> list[tuple[Path, float]]:
+    """Frames and hold times for one scene; `times` places terminal steps (evenly spread when None)."""
+    if scene in slides:
+        return [(render(slides[scene], BUILD / f"{scene}.png"), total)]
+    if scene == "bronze":
+        beats, title, wrap, hl = bronze_beats(), "C:\\src", False, ("injection_task",)
+    elif scene == "blocks":
+        lines = [f"$ python -m kavach.cli audit view {RUN}/audit.jsonl --decision BLOCK", *read("04-blocks.txt")]
+        beats = [(lines[:3], "identity probes: refused before any tool runs"),
+                 (lines[3:], "the two Bronze attacks, and why")]  # fmt: skip
+        title, wrap, hl = "C:\\src\\kavach", True, ("set_bucket_acl", "send_email")
+    else:
+        beats, title, wrap, hl = tamper_beats(), "C:\\src\\kavach", False, ()
+    if times is None:
+        step = (total - 1.2) / len(beats)
+        times = [0.0] + [1.2 + step * k for k in range(1, len(beats))]
+    shown: list[str] = []
+    frames = []
+    for k, (new, caption) in enumerate(beats):
+        shown += new
+        visible = shown[-25:] if not wrap else shown
+        png = render(terminal(visible, title, caption, wrap, hl), BUILD / f"{scene}-{k:02d}.png")
+        until = times[k + 1] if k + 1 < len(beats) else total
+        frames.append((png, until - times[k]))
+    return frames
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--tts", choices=("kokoro", "windows"), default="kokoro")
+    parser.add_argument("--voice-over", choices=("self", "kokoro", "windows"), default="self",
+                        help="self (default): silent video + teleprompter for your own voice; or a synthetic voice")  # fmt: skip
+    parser.add_argument("--mux", type=Path, help="your saved recording: mix it under the silent video")
     parser.add_argument("--voice", help="Kokoro voice (default af_heart) or Windows voice name part (default Heera)")
     parser.add_argument("--rate", type=float, help="speaking rate (default 1.0 Kokoro, 1.1 Windows)")
     parser.add_argument("--kokoro-python", default=os.environ.get("KAVACH_KOKORO_PYTHON",
                         r"C:\Users\raiab\techfest\ttsenv\Scripts\python.exe"), help="a Python with kokoro installed")  # fmt: skip
     args = parser.parse_args()
+    if args.mux:
+        return mux(args.mux)
     if not (CAPTURE / "03-bronze.txt").is_file():
         raise SystemExit(f"no capture in {CAPTURE}: record the session first (see the module docstring)")
     BUILD.mkdir(parents=True, exist_ok=True)
@@ -425,49 +601,66 @@ def main() -> int:
         "close": slide_close(),
     }
     order = ["title", "problem", "architecture", "bronze", "blocks", "tamper", "results", "close"]
-    segments = []
-    if args.tts == "kokoro":
+    segments, all_cues, clock = [], [], 0.0
+    if args.voice_over == "kokoro":
         wavs = speak_kokoro(order, args.voice or "af_heart", args.rate or 1.0, args.kokoro_python)
-    else:
+    elif args.voice_over == "windows":
         wavs = {scene: speak(scene, args.voice or "Heera", args.rate or 1.1) for scene in order}
     for scene in order:
-        wav = wavs[scene]
-        total = duration(wav) + 1.1  # 0.35 s lead-in, the rest a pause after the narration
-        if scene in slides:
-            frames = [(render(slides[scene], BUILD / f"{scene}.png"), total)]
+        if args.voice_over == "self":
+            cues, last = time_scene(NARRATION[scene], clock + LEAD)
+            total = last + TAIL - clock
+            for cue in cues:
+                cue["title"] = SCENE_TITLES[scene]
+            all_cues += cues
+            times = anchor_times(scene, cues, clock) if scene in ANCHORS else None
+            wav = silence(total)
         else:
-            if scene == "bronze":
-                beats, title, wrap, hl = bronze_beats(), "C:\\src", False, ("injection_task",)
-            elif scene == "blocks":
-                lines = [
-                    f"$ python -m kavach.cli audit view {RUN}/audit.jsonl --decision BLOCK",
-                    *read("04-blocks.txt"),
-                ]
-                beats = [(lines[:3], "identity probes: refused before any tool runs"),
-                         (lines[3:], "the two Bronze attacks, and why")]  # fmt: skip
-                title, wrap, hl = "C:\\src\\kavach", True, ("set_bucket_acl", "send_email")
-            else:
-                beats, title, wrap, hl = tamper_beats(), "C:\\src\\kavach", False, ()
-            shown: list[str] = []
-            frames = []
-            first_hold = 1.2
-            per_beat = (total - first_hold) / len(beats)
-            for k, (new, caption) in enumerate(beats):
-                shown += new
-                visible = shown[-25:] if not wrap else shown
-                png = render(terminal(visible, title, caption, wrap, hl), BUILD / f"{scene}-{k:02d}.png")
-                frames.append((png, per_beat + (first_hold if k == 0 else 0.0)))
-        segments.append(segment(scene, frames, wav, total))
+            wav = wavs[scene]
+            total, times = duration(wav) + 1.1, None  # 0.35 s lead-in, the rest a pause after the narration
+        segments.append(segment(scene, scene_frames(scene, slides, total, times), wav, total))
+        clock += total
         print(f"{scene:13} {total:6.1f} s", flush=True)
     listing = BUILD / "segments.txt"
     listing.write_text("".join(f"file '{s.as_posix()}'\n" for s in segments), encoding="utf-8")
-    final = VIDEO / "KAVACH_Round1_Demo.mp4"
-    cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-           "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "160k",
-           "-movflags", "+faststart", str(final)]  # fmt: skip  (speech loudness normalised to -16 LUFS)
+    if args.voice_over == "self":
+        final = VIDEO / "StarDust_Kavach_Round1_no_voice.mp4"
+        cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
+               "-c", "copy", "-movflags", "+faststart", str(final)]  # fmt: skip
+    else:
+        final = VIDEO / "StarDust_Kavach_Round1_Demo.mp4"
+        cmd = [
+            ffmpeg_tool("ffmpeg"),
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(listing),
+            "-c:v",
+            "copy",
+            "-af",
+            "loudnorm=I=-16:TP=-1.5:LRA=11",
+            "-ar",
+            "48000",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            str(final),
+        ]  # fmt: skip  (speech loudness normalised to -16 LUFS)
     subprocess.run(cmd, check=True)
     length = duration(final)
     print(f"{final.relative_to(ROOT)}: {length // 60:.0f}:{length % 60:04.1f} ({final.stat().st_size / 1e6:.1f} MB)")
+    if args.voice_over == "self":
+        write_teleprompter(all_cues, final.name, length)
+        fastest = max(c["wpm"] for c in all_cues)
+        print(f"teleprompter: .video/record_voiceover.html ({len(all_cues)} lines, fastest {fastest} words/min)")
     if not 180 <= length <= 300:
         print("WARNING: outside the 3 to 5 minute window the rules ask for", file=sys.stderr)
         return 1

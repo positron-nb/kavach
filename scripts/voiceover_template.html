@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StarDust_Kavach voice-over</title>
+<style>
+  :root { --ink: #0a0b0d; --paper: #ecebe6; --hl: #ffc24d; --muted: rgb(236 235 230 / .62); --faint: rgb(236 235 230 / .38); --line: rgb(236 235 230 / .12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--ink); color: var(--paper); font-family: "Segoe UI", Inter, system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 22px; padding: 18px 20px; height: 100vh; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; height: auto; } aside { max-height: 60vh; } }
+  .stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+  video { width: 100%; max-height: calc(100vh - 290px); background: #000; border-radius: 14px; display: block; object-fit: contain; }
+  .sub { min-height: 112px; padding: 16px 22px; border-radius: 16px; background: #000; border: 1px solid var(--line); display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+  .sub .meta { display: flex; justify-content: space-between; font: 700 12px Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--hl); }
+  .sub .meta span:last-child { color: var(--faint); }
+  .sub .line { font-size: 30px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
+  .sub .line.wait { opacity: .5; }
+  .w { color: var(--faint); border-radius: 6px; padding: 0 2px; transition: color .08s, background .08s; }
+  .w.said { color: var(--paper); }
+  .w.now { color: var(--ink); background: var(--hl); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  button { font: 600 15px "Segoe UI", sans-serif; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line); background: rgb(236 235 230 / .06); color: var(--paper); cursor: pointer; }
+  button.primary { background: var(--hl); border-color: var(--hl); color: var(--ink); }
+  button.rec { background: #e5484d; border-color: #e5484d; color: #fff; }
+  button:disabled { opacity: .38; cursor: default; }
+  .meter { width: 120px; height: 10px; border-radius: 99px; background: rgb(236 235 230 / .1); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: #7ee2a8; transition: width .08s; }
+  .status { font: 600 14px Consolas, monospace; color: var(--muted); }
+  .status b { color: var(--hl); }
+  .status b.red { color: #ff6b6f; }
+  aside { overflow: auto; border-left: 1px solid var(--line); padding-left: 18px; min-height: 0; }
+  aside h2 { margin: 4px 0 4px; font-size: 18px; }
+  aside p.hint { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+  .cue { padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; margin-bottom: 6px; cursor: pointer; }
+  .cue:hover { background: rgb(236 235 230 / .04); }
+  .cue.now { background: rgb(255 194 77 / .08); border-color: rgb(255 194 77 / .5); }
+  .cue .t { font: 700 11.5px Consolas, monospace; color: var(--hl); letter-spacing: .06em; }
+  .cue .s { font-size: 16.5px; line-height: 1.55; margin-top: 3px; }
+  .cue:not(.now) .w { color: var(--muted); background: none; }
+  .count { position: fixed; inset: 0; display: none; place-items: center; background: rgb(0 0 0 / .6); font: 700 160px Georgia, serif; color: var(--hl); z-index: 9; }
+  .count.on { display: grid; }
+</style>
+</head>
+<body>
+<main>
+  <section class="stage">
+    <video id="v" src="VIDEO_FILE" playsinline preload="auto"></video>
+    <div class="sub" id="sub"><div class="meta"><span id="subTitle">Subtitles</span><span id="subPace"></span></div><div class="line wait" id="subLine">Press Practice to rehearse. Each word lights up at the moment to say it.</div></div>
+    <div class="bar">
+      <button id="practice" class="primary">▶ Practice</button>
+      <button id="mic">Allow microphone</button>
+      <div class="meter" title="Microphone level"><i id="lvl"></i></div>
+      <button id="rec" class="rec" disabled>● Record</button>
+      <button id="stop" disabled>■ Stop</button>
+      <button id="dl" disabled>Save voice-over</button>
+      <span class="status" id="st">Wear headphones. Practice once, then allow the microphone and record.</span>
+    </div>
+  </section>
+  <aside>
+    <h2>Teleprompter</h2>
+    <p class="hint">Read the gold word as it lights up: that is the speed to speak at. Click a line to practise from there. The recording always runs the whole video from the start.</p>
+    <div id="script"></div>
+  </aside>
+</main>
+<div class="count" id="count">3</div>
+<script>
+const CUES = CUES_JSON;
+const v = document.getElementById("v"), st = document.getElementById("st");
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const wordSpans = (cue) => cue.words.map((w) => { const s = document.createElement("span"); s.className = "w"; s.textContent = w.w; return s; });
+
+// Teleprompter list.
+const list = document.getElementById("script");
+const listWords = [];
+CUES.forEach((c, i) => {
+  const d = document.createElement("div");
+  d.className = "cue"; d.dataset.i = i;
+  const t = document.createElement("div"); t.className = "t"; t.textContent = `${fmt(c.words[0].s)} · ${c.title}`;
+  const s = document.createElement("div"); s.className = "s";
+  const spans = wordSpans(c);
+  spans.forEach((sp, k) => { s.append(sp); if (k < spans.length - 1) s.append(" "); });
+  listWords.push(spans);
+  d.append(t, s);
+  d.onclick = () => { if (recorder?.state === "recording") return; v.currentTime = Math.max(0, c.words[0].s - 1.5); v.play(); setPractice(true); };
+  list.append(d);
+});
+
+// Karaoke: the subtitle bar under the video and the current teleprompter line follow the video clock.
+const subLine = document.getElementById("subLine"), subTitle = document.getElementById("subTitle"), subPace = document.getElementById("subPace");
+let shown = -1, subSpans = [];
+function cueAt(t) {
+  let i = -1;
+  for (let k = 0; k < CUES.length; k++) if (CUES[k].start - 0.6 <= t) i = k; else break;
+  return i;
+}
+function paint(spans, cue, t) {
+  cue.words.forEach((w, k) => {
+    const cls = t >= w.e ? "w said" : t >= w.s ? "w now" : "w";
+    if (spans[k].className !== cls) spans[k].className = cls;
+  });
+}
+function tick() {
+  const t = v.currentTime, i = cueAt(t);
+  if (i !== shown) {
+    document.querySelector(".cue.now")?.classList.remove("now");
+    shown = i;
+    if (i >= 0) {
+      const c = CUES[i];
+      subSpans = wordSpans(c);
+      subLine.replaceChildren(...subSpans.flatMap((s, k) => (k < subSpans.length - 1 ? [s, " "] : [s])));
+      subTitle.textContent = c.title;
+      subPace.textContent = `${c.wpm} words/min`;
+      const el = list.children[i]; el.classList.add("now"); el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+  if (i >= 0) {
+    const c = CUES[i];
+    subLine.classList.toggle("wait", t < c.words[0].s - 0.05);
+    paint(subSpans, c, t);
+    paint(listWords[i], c, t);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// Practice: plays the video, nothing is recorded.
+const practiceBtn = document.getElementById("practice");
+function setPractice(on) { practiceBtn.textContent = on ? "❚❚ Pause" : "▶ Practice"; }
+practiceBtn.onclick = () => {
+  if (recorder?.state === "recording") return;
+  if (v.paused) { if (v.ended) v.currentTime = 0; v.play(); setPractice(true); } else { v.pause(); setPractice(false); }
+};
+v.addEventListener("pause", () => setPractice(false));
+
+// Microphone and recording.
+let stream, recorder, chunks = [], recStart = 0, offsetMs = 0, blob;
+document.getElementById("mic").onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { st.textContent = "Microphone blocked: allow it in the address bar and try again."; return; }
+  const ctx = new AudioContext(), an = ctx.createAnalyser();
+  ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Uint8Array(an.fftSize);
+  (function meter() { an.getByteTimeDomainData(buf); let m = 0; for (const x of buf) m = Math.max(m, Math.abs(x - 128)); document.getElementById("lvl").style.width = `${Math.min(100, m * 1.6)}%`; requestAnimationFrame(meter); })();
+  document.getElementById("rec").disabled = false;
+  st.innerHTML = "Microphone ready: speak and watch the green level, then <b>● Record</b>.";
+};
+document.getElementById("rec").onclick = async () => {
+  chunks = []; blob = null; document.getElementById("dl").disabled = true;
+  v.pause(); v.currentTime = 0; v.muted = true;
+  const c = document.getElementById("count");
+  c.classList.add("on");
+  for (const n of [3, 2, 1]) { c.textContent = n; await new Promise((r) => setTimeout(r, 900)); }
+  c.classList.remove("on");
+  recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "" });
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+    document.getElementById("dl").disabled = false;
+    st.innerHTML = "Done. <b>Save voice-over</b> and send the file to Claude. Not happy? Record again.";
+  };
+  recorder.start(250);
+  recStart = performance.now();
+  v.addEventListener("playing", () => { offsetMs = Math.round(performance.now() - recStart); }, { once: true });
+  await v.play();
+  ["rec", "practice", "mic"].forEach((id) => (document.getElementById(id).disabled = true));
+  document.getElementById("stop").disabled = false;
+  st.innerHTML = "<b class='red'>● Recording</b> · say each gold word as it lights up";
+};
+function stop() {
+  if (recorder?.state === "recording") recorder.stop();
+  v.pause();
+  document.getElementById("stop").disabled = true;
+  ["rec", "practice", "mic"].forEach((id) => (document.getElementById(id).disabled = false));
+}
+document.getElementById("stop").onclick = stop;
+v.addEventListener("ended", () => { if (recorder?.state === "recording") setTimeout(stop, 400); });
+document.getElementById("dl").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `stardust_kavach_voiceover_offset${offsetMs}ms.webm`;
+  a.click();
+};
+</script>
+</body>
+</html>
