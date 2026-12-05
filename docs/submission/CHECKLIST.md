@@ -7,11 +7,10 @@ with `python scripts/build_docs.py` after any change to its source; it checks A4
 
 Folder: https://drive.google.com/drive/folders/1xg37KMrXLqWuJsv1r7uD0TtSx9OKea6N ("ZeroTrust AI", anyone with the
 link can view). The first upload (3 Dec, tag `v1.0-submission`) used the old KAVACH file names. The PDFs were
-rebuilt on 5 Dec under the project name StarDust_Kavach, with no change to their content beyond the name. They go up
-as `01_StarDust_Kavach_Technical_Proposal.pdf`, `02_StarDust_Kavach_Architecture_Diagram.pdf`,
-`03_StarDust_Kavach_Bronze_Milestone_Evidence.pdf` and `04_StarDust_Kavach_Supplementary_Materials.pdf`; ready-named
-copies are in `.upload/` (not committed). Once they are up, delete the four
-`0N_KAVACH_*.pdf` files. The video `05_KAVACH_Demo_Video.mp4` (Kokoro-82M voice-over) still says "KAVACH". It is to
+rebuilt on 5 Dec under the project name StarDust_Kavach, with no change to their content beyond the name. They were
+uploaded on 5 Dec as `01_StarDust_Kavach_Technical_Proposal.pdf`, `02_StarDust_Kavach_Architecture_Diagram.pdf`,
+`03_StarDust_Kavach_Bronze_Milestone_Evidence.pdf` and `04_StarDust_Kavach_Supplementary_Materials.pdf` (sizes match
+the committed files), and the four `0N_KAVACH_*.pdf` files went to the Drive trash. The video `05_KAVACH_Demo_Video.mp4` (Kokoro-82M voice-over) still says "KAVACH". It is to
 be replaced by `.video/StarDust_Kavach_Round1_Demo_drive.mp4` once the team's own voice-over is muxed in
 (`.video/record_voiceover.html`, then `python scripts/make_video.py --mux <recording>`), and renamed
 `05_StarDust_Kavach_Demo_Video.mp4`. Re-upload any PDF that is rebuilt later.
