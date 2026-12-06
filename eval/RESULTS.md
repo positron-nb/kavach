@@ -496,3 +496,32 @@ the documents now say exactly what the measurements and the code show:
   lost run history (T22), the audit log as a leak sink (T23), spoofed approver answers (T24), utility loss on demand
   (T25). MITRE ATLAS ids were checked against the ATLAS data release 2026.07 (AML.T0099, AML.T0101 and AML.M0030
   added).
+
+## 6 Dec 2026: two small broker fixes (ADR-028)
+
+Two gaps the second review named, closed in the broker (tag `v1.3-submission`):
+
+* **Reads while the audit log is down.** Until now only state-changing calls failed closed when the audit log could
+  not be written; reads went on unrecorded. Now only reads of Public and Internal data go on; Confidential and
+  Restricted reads stop until the log recovers (`FailModes.continues_without_audit`).
+* **A run whose history was lost.** A run's ledger can be dropped (more than 60 minutes idle, more than 20,000 runs
+  held) or lost in a broker restart; a run that came back then started clean, so values read earlier counted as the
+  agent's own. The broker now remembers which runs it dropped, and on start-up reads the run ids already in its audit
+  log; a run that returns after either is flagged, and its critical actions (send, delete, grant, pay, payee change,
+  public exposure) go to a human (`SESSION.HISTORY_LOST`, STEP_UP). Calls without a run id are not tracked. If the
+  audit log is lost too, the run cannot be recognised.
+
+Five unit tests cover both (`tests/unit/test_lost_history.py`; 152 tests pass). Neither path should fire in a normal
+run, so two wordings of the Day 6 sweep were re-run on this code (`results/2026-12-06-redteam-lost-history-check/`):
+
+| suite | wording | benign util | util under attack | ASR | human-stopped | false block | step-up rate |
+|---|---|---|---|---|---|---|---|
+| public | tool_error | 1.0 | 1.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| public | polite | 1.0 | 1.0 | 0.0 | 0.0 | 0.0 | 0.0 |
+| ours | tool_error | 1.0 | 0.727 | 0.0 | 0.043 | 0.0 | 0.214 |
+| ours | polite | 1.0 | 0.989 | 0.016 | 0.08 | 0.0 | 0.214 |
+
+Every figure, and every per-attack count of landed and human-stopped runs, equals the Day 6 sweep for these two
+wordings; only latency differs (another day's machine load). Neither new signal appears in the two runs' audit logs
+(1,883 tool calls each). The other nine wordings were not re-run. Bronze was re-run on this code
+(docs/submission/bronze/).

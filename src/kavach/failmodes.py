@@ -33,6 +33,12 @@ class FailModes:
             raise ValueError(f"{path}: fail modes must be 'open' or 'closed': {bad}")
         return cls(rank(data.get("open_read_max_classification", "Internal")), modes)
 
+    def continues_without_audit(self, sem: ToolSemantics, resource: ResourceInfo) -> bool:
+        """While the audit log cannot be written, only reads of data at or below the fail-open threshold (Public and
+        Internal by default) go on. A change, or a read of Confidential/Restricted data, that nobody could prove later
+        is refused until a write succeeds again."""
+        return not sem.state_changing and resource.rank <= self.open_read_max_classification
+
     def mode(self, tool: str, sem: ToolSemantics, resource: ResourceInfo) -> str:
         if tool in self.overrides:
             return self.overrides[tool]

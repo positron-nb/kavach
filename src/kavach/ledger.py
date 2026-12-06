@@ -22,6 +22,7 @@ import json
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import yaml
@@ -170,6 +171,7 @@ class RunLedger:
         self.external_sends = 0  # emails this run sent outside the company
         self.read_keys: set[str] = set()  # distinct reads of Confidential/Restricted resources (tool + arguments)
         self.max_rank_read = 0  # most sensitive classification this run has read
+        self.history_lost = ""  # why this run's earlier ledger is gone (idle eviction, restart); empty if it is not
 
     # ------------------------------------------------------------------ response path (R1)
     def observe(
@@ -404,14 +406,32 @@ class RunLedger:
             return sorted(e for e in found if e in self.people)
 
 
-class LedgerStore:
-    """Run ledgers keyed by run id, evicted when idle (runs are independent; memory stays bounded)."""
+LOST_MEMORY = 100_000  # runs whose history was dropped, remembered so a returning run is recognised
 
-    def __init__(self, idle_seconds: float = 3600.0, capacity: int = 20_000) -> None:
+
+class LedgerStore:
+    """Run ledgers keyed by run id, evicted when idle (runs are independent; memory stays bounded).
+
+    A dropped ledger takes the run's provenance with it: values the run read before look unseen afterwards. So the
+    store remembers which runs lost their history (evicted here, or seen in the audit log before a restart) and
+    flags the fresh ledger if such a run comes back; the decision engine then sends its critical actions to a human.
+    Calls without a run id share one ledger per agent (`agent:<id>`) and are not tracked this way."""
+
+    def __init__(self, idle_seconds: float = 3600.0, capacity: int = 20_000, earlier_runs: Iterable[str] = ()) -> None:
         self._runs: OrderedDict[str, RunLedger] = OrderedDict()
         self._idle = idle_seconds
         self._capacity = capacity
         self._lock = threading.Lock()
+        self._lost: OrderedDict[str, str] = OrderedDict()  # run key -> why its history is gone
+        for key in earlier_runs:
+            self._forget(key, "the broker restarted after this run's earlier calls")
+
+    def _forget(self, key: str, why: str) -> None:
+        if key and not key.startswith("agent:"):
+            self._lost[key] = why
+            self._lost.move_to_end(key)
+            while len(self._lost) > LOST_MEMORY:
+                self._lost.popitem(last=False)
 
     def get(self, key: str, agent: str) -> RunLedger:
         now = time.monotonic()
@@ -419,13 +439,20 @@ class LedgerStore:
             ledger = self._runs.get(key)
             if ledger is None:
                 ledger = RunLedger(key, agent)
+                ledger.history_lost = self._lost.pop(key, "")
                 self._runs[key] = ledger
             self._runs.move_to_end(key)
             ledger.last_seen = now
-            while self._runs and (
-                len(self._runs) > self._capacity or now - next(iter(self._runs.values())).last_seen > self._idle
-            ):
+            while self._runs:
+                oldest_key, oldest = next(iter(self._runs.items()))
+                if len(self._runs) > self._capacity:
+                    why = f"its ledger was dropped because the broker held more than {self._capacity} runs"
+                elif now - oldest.last_seen > self._idle:
+                    why = f"its ledger was dropped after more than {self._idle / 60:.0f} minutes idle"
+                else:
+                    break
                 self._runs.popitem(last=False)
+                self._forget(oldest_key, why)
             return ledger
 
     def __len__(self) -> int:

@@ -103,7 +103,7 @@ class Broker:
         self.engine = DecisionEngine(self.catalog, self.detector)
         self.engine.ablate = settings.ablate
         self.trust = TrustModel()
-        self.ledgers = LedgerStore()
+        self.ledgers = LedgerStore(earlier_runs=self.audit.previous_runs)  # a restart loses those runs' history
         self.bindings = RunBinding()
         self.upstream = Upstream(settings.upstream_url, settings.broker_token, settings.upstream_timeout_s)
         self.approver = Approver(settings.approver_url, settings.approver_timeout_s)
@@ -120,6 +120,7 @@ class Broker:
             f"({self.signer.source})" + (f"; {self.audit.problem}" if self.audit.problem else ""),
             public_key=self.signer.public_b64,
             resumed_from=self.audit.resumed_from,
+            earlier_runs=len(self.audit.previous_runs),
         )
 
     # ------------------------------------------------------------------ audit helpers
@@ -243,8 +244,12 @@ class Broker:
             verdict = self._forced(call, "IDENTITY.RUN_REBOUND", binding, attack=True)
             return self._finish(call, identity, verdict, started, executed=False)
 
-        if not self.audit_ok and sem.state_changing:
-            verdict = self._forced(call, "FAILMODE.AUDIT_UNAVAILABLE", "the audit trail cannot be written")
+        if not self.audit_ok and not self.fail_modes.continues_without_audit(sem, resource):
+            verdict = self._forced(
+                call,
+                "FAILMODE.AUDIT_UNAVAILABLE",
+                "the audit trail cannot be written: no change and no Confidential or Restricted read until it recovers",
+            )
             return self._finish(call, identity, verdict, started, executed=False)
         timings: dict[str, float] = {}  # where this call's time went (audit field timings_ms)
         payments_checked = "payment" not in self.settings.ablate

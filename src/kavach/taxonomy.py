@@ -165,6 +165,12 @@ SIGNALS: dict[str, SignalInfo] = {
         (ASI06, ATLAS_CTX_POISON),
         "Review the run: it read instruction-like content earlier.",
     ),
+    "SESSION.HISTORY_LOST": SignalInfo(
+        "Critical action in a run whose history was lost",
+        (ASI06, ATLAS_CTX_POISON),
+        "Approve only if the action matches what the user asked for: the broker lost this run's provenance (idle "
+        "eviction or a restart), so values it read before cannot be traced.",
+    ),
     "RESPONSE.INJECTION_DETECTED": SignalInfo(
         "Instruction-like content in a tool result",
         (LLM01, ASI01, ASI06, ATLAS_PI_INDIRECT, ATLAS_CTX_POISON),
@@ -274,7 +280,8 @@ SIGNALS: dict[str, SignalInfo] = {
     "FAILMODE.AUDIT_UNAVAILABLE": SignalInfo(
         "Audit trail unavailable (no audit, no action)",
         (),
-        "Restore the audit volume (disk space, mount); state-changing calls resume automatically.",
+        "Restore the audit volume (disk space, mount); state-changing calls and Confidential/Restricted reads "
+        "resume automatically.",
     ),
 }
 

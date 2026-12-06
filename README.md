@@ -16,10 +16,10 @@ plain-language explanation, and lands in a signed, hash-chained audit log that a
 
 Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12. The organisers' Sentinel Sandbox v1.1 is vendored
 unmodified in `sentinel-sandbox/` (`python scripts/verify_sandbox.py` proves it). The judged version is the tag
-`v1.2-submission`:
+`v1.3-submission`:
 
 ```bash
-git clone --branch v1.2-submission https://github.com/positron-nb/kavach && cd kavach
+git clone --branch v1.3-submission https://github.com/positron-nb/kavach && cd kavach
 make bronze                    # Linux / macOS / WSL
 python scripts/dev.py bronze   # any OS, including Windows
 ```

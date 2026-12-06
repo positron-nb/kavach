@@ -394,3 +394,27 @@ white brackets). The live model reads a slightly longer opening marker. Re-run l
 5 Dec): attack success 0 with both templates, every benign task completed, the same attempts and step-ups as on
 Day 4, and the model never copied a marker. A model may still be persuaded by text inside the markers: that is why the markers stay a hint and
 the ledger decides.
+
+## ADR-028: A lost run history and a dead audit log both fail toward a human or a refusal
+**Status:** Accepted (6 Dec, after a second mock review)
+**Context.** Two gaps the review found, both in how the broker fails rather than in how it decides.
+(1) A run's provenance lives in an in-memory ledger that is dropped after an hour idle (or when 20,000 runs are
+held) and on every restart. A run that comes back afterwards got a fresh, empty ledger, so the values it had read
+from injected text looked unseen, which is treated like the user's own (THREAT_MODEL T22). (2) While the audit log
+could not be written, state changes were refused but every read went on, so reads of Restricted data in that window
+left no record (bypass 11).
+**Decision.**
+* The ledger store remembers which runs lost their history: runs it evicted (the last 100,000) and, after a restart,
+  the run ids in the audit log it resumed (the writer already reads every record to continue the chain, so this
+  costs nothing extra). When such a run calls again, its new ledger is flagged, and every **critical** action in it
+  (egress, money movement, payee change, destruction, privilege grant, public exposure) gets
+  `SESSION.HISTORY_LOST` and goes to a human (STEP_UP) for the rest of the run. Reads and ordinary writes go on.
+  Calls without a run id share one ledger per agent and are not tracked this way.
+* While the audit log cannot be written, only reads at or below the fail-open threshold (Public and Internal by
+  default, `config/fail_modes.yaml`) continue; a change, or a read of Confidential or Restricted data, is refused
+  (`FAILMODE.AUDIT_UNAVAILABLE`) until a write succeeds again.
+**Consequences.** Neither path fires in a normal run (no evictions or restarts mid-run; the audit volume is
+healthy), so every measured number stands: two wordings of the Day 6 sweep, re-run on this code, matched it on
+every figure but latency, and neither signal fired (eval/RESULTS.md, 6 Dec). A restart is recognised only while the same audit log is mounted; a lost log also loses the run ids.
+Values an injected run wrote into a system of record are still trusted in later runs (taint through writes remains
+open, T22).

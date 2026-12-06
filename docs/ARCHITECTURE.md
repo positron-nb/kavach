@@ -81,8 +81,10 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
   there, keeps the signed log in a temporary directory (`src/kavach/runtime.py`). The runtime dependency set is checked without Docker too: a venv built exactly like
   the image (no dev packages) serves with only the contract variables from an unrelated directory.
 * **State**: per-run provenance ledgers are in memory and dropped after an hour idle (up to 20,000 runs) or on a
-  restart; a run that comes back after that starts with an empty ledger, so the values it saw earlier look unseen
-  (THREAT_MODEL T22, bypass 10). Adaptive trust is per agent, also in memory. To scale horizontally, sticky routing
+  restart. A run that comes back after that starts with an empty ledger, so the values it saw earlier would look
+  unseen; the store therefore remembers which runs it evicted, and after a restart which runs the resumed audit log
+  holds, and steps up every critical action of such a run (`SESSION.HISTORY_LOST`, ADR-028). Adaptive trust is per
+  agent, also in memory. To scale horizontally, sticky routing
   by run id keeps a run's ledger on one replica, but trust spans runs, so it must move to a shared store (for example
   Redis with atomic updates) or an attacker could spread attempts across replicas; moving the ledgers there too also
   survives restarts. Each replica keeps its own audit log and head (per-replica chains, merged by time in the SIEM;

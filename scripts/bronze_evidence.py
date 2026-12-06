@@ -47,7 +47,7 @@ def fence(text: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--run", type=Path, help="an existing runs/kavach/<stamp>-bronze directory")
-    parser.add_argument("--tag", default="v1.2-submission", help="the tag the evidence will be committed under")
+    parser.add_argument("--tag", default="v1.3-submission", help="the tag the evidence will be committed under")
     args = parser.parse_args()
     commit = git("rev-parse", "HEAD")
     dirty = git("status", "--porcelain", "--untracked-files=no")

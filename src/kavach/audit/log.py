@@ -33,6 +33,9 @@ INTEGRITY_FIELDS = ("hash", "sig")
 REQUIRED = ("seq", "ts", "run_id", "agent", "tool", "decision", "reason")
 
 
+EARLIER_RUNS = 100_000  # run ids remembered from a resumed log, so a returning run is recognised
+
+
 def entry_hash(record: dict) -> str:
     body = {k: v for k, v in record.items() if k not in INTEGRITY_FIELDS}
     return hashlib.sha256(canonicalize(body)).hexdigest()
@@ -59,6 +62,7 @@ class AuditLog:
         self._prev = GENESIS
         self.resumed_from: int = 0
         self.problem: str = ""
+        self.previous_runs: list[str] = []  # run ids in the resumed log, oldest first (at most EARLIER_RUNS)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._resume()
         self._fh = path.open("a", encoding="utf-8", newline="\n")
@@ -68,6 +72,7 @@ class AuditLog:
         if not self.path.exists() or self.path.stat().st_size == 0:
             return
         hashes: list[str] = []
+        runs: dict[str, None] = {}  # insertion-ordered set: the most recently seen run ends up last
         prev = GENESIS
         try:
             with self.path.open(encoding="utf-8") as fh:
@@ -83,6 +88,10 @@ class AuditLog:
                         raise ValueError(f"record at line {n + 1} breaks the chain")
                     prev = record["hash"]
                     hashes.append(prev)
+                    run_id = record.get("run_id")
+                    if run_id and record.get("event") == "tool_call":
+                        runs.pop(run_id, None)
+                        runs[run_id] = None
         except (ValueError, json.JSONDecodeError) as e:
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             quarantine = self.path.with_name(f"{self.path.stem}.broken-{stamp}{self.path.suffix}")
@@ -95,6 +104,7 @@ class AuditLog:
         for h in hashes:
             self._frontier.append(h)
         self._seq, self._prev, self.resumed_from = len(hashes), prev, len(hashes)
+        self.previous_runs = list(runs)[-EARLIER_RUNS:]
 
     def append(self, fields: dict) -> dict:
         """Add one record. `fields` must not contain integrity fields; required fields get safe defaults."""

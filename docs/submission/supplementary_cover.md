@@ -17,7 +17,7 @@ organisers' unmodified Sentinel Sandbox against StarDust_Kavach and ends in `BRO
 the raw artefacts behind every number are in `eval/RESULTS.md` and `eval/results/`; design decisions, including what
 we got wrong and how we found it, are in `docs/DECISIONS.md`.
 
-**Where each claim is backed.** Every path is in the repository at tag `v1.2-submission`.
+**Where each claim is backed.** Every path is in the repository at tag `v1.3-submission`.
 
 | claim | evidence |
 |---|---|

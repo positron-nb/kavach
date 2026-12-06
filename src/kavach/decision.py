@@ -347,6 +347,16 @@ class DecisionEngine:
                     "MONITOR",
                 )
             )
+        if critical and ledger.history_lost:  # provenance cannot be checked: a human decides (THREAT_MODEL T22)
+            signals.append(
+                Signal(
+                    "SESSION.HISTORY_LOST",
+                    1.0,
+                    f"this run's earlier history is gone ({ledger.history_lost}), so where its values came from "
+                    "cannot be checked",
+                    "STEP_UP",
+                )
+            )
         # Adaptive trust acts only on strong evidence that this run is under attack (clearly injected text, or an
         # attack already stopped here): benign records that merely ask for something must not cost a step-up.
         if changing and (ledger.suspicious_seen or ledger.blocked > 0) and "trust" not in self.ablate:

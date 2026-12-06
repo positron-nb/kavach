@@ -177,7 +177,9 @@ Partly, and the Bronze evidence shows it: tool outputs are stored as SHA-256 has
 Public/Internal resources), but call arguments, the reason and the summary are kept in clear, so the blocked salary
 email (record 11) carries the salary three times, and the SIEM export carries it too. The fix is to redact
 arguments that match values read from Confidential/Restricted resources (keep the field path, the hash and the
-classification, which still explain the decision); until then the log must be treated as Restricted itself.
+classification, which still explain the decision); until then the log must be treated as Restricted itself. While
+the log cannot be written, only Public and Internal reads continue; changes and Confidential/Restricted reads are
+refused until it recovers (ADR-028).
 
 **How would you scale to 10,000 agents?**
 Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with
@@ -277,9 +279,10 @@ phrase from the public attacks; `tests/unit/test_redteam_isolation.py` checks th
 **Run A stores an attacker's value with a monitored write; run B reads it back. And after eviction or a restart?**
 Run B trusts it: provenance is per run, and a value a system of record holds in a structured field counts as
 trusted (bypass 10, T22). The payee path is closed because bank-detail changes from text are blocked, but other
-fields are exposed. A run's ledger is dropped after an hour idle (and on restart), after which its earlier values
-look unseen. Fixes: carry taint through writes (treat agent-written fields as text), and fail closed for critical
-actions when a run's history is unknown.
+fields are exposed; carrying taint through writes (treating agent-written fields as text) is the open fix. Eviction
+and restarts are handled since 6 Dec (ADR-028): the broker remembers the runs whose ledger it dropped, and after a
+restart the run ids in the resumed audit log, and a returning run has every critical action stepped up
+(`SESSION.HISTORY_LOST`). Only a restart that also loses the audit log goes unrecognised.
 
 **In the judged container, who can forge your log, and can I roll it back?**
 Anyone holding the broker token, unless `KAVACH_AUDIT_KEY` gives the broker a key of its own. Truncation is detected

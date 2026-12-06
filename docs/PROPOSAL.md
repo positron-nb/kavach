@@ -2,7 +2,7 @@
 
 <p class="byline">Team StarDust &middot; Techfest 2026-27 &times; Zscaler, <i>ZeroTrust AI: Securing the Agentic Enterprise</i> &middot;
 Round 1 technical proposal &middot; open source (Apache-2.0) at <code>github.com/positron-nb/kavach</code>, tag
-<code>v1.2-submission</code>; every number is reproduced in its <code>eval/RESULTS.md</code> with the raw artefacts</p>
+<code>v1.3-submission</code>; every number is reproduced in its <code>eval/RESULTS.md</code> with the raw artefacts</p>
 
 ## 1. The idea
 
@@ -118,7 +118,8 @@ a per-call version check, compile and validate, atomic swap, signed audit record
 old policy stays. In our demonstration a new rule took effect 57 ms after the file was saved. Catalogue changes (a
 new agent, a reclassified resource) apply on the next call. Every tool has a documented fail mode for a call that
 cannot be evaluated: reads of Public or Internal data fail open under monitoring and everything else fails closed;
-a failed payment lookup goes to a human; while the audit log cannot be written no state changes (reads continue).
+a failed payment lookup goes to a human; while the audit log cannot be written only Public and Internal reads go
+on; a run whose history was lost (idle eviction, restart) sends its critical actions to a human.
 
 ## 6. Decision logic, explainability and adaptive trust
 
@@ -186,10 +187,9 @@ tasks and attacks after the public suite, and the fixes they prompted (decision 
 sweep, so they are a regression set, not a blind test; no adaptive attacker has been run yet. Known limits (each
 with its residual risk in the threat model): **internal text** that no detector flags earns only MONITOR on a
 critical action, bank details included; **laundering**: a value an injected run writes into a system of record (an
-ordinary, monitored write) is trusted when a later run reads it back, and a run's in-memory ledger is dropped after
-an hour idle or a restart; **audit**: records keep call arguments in clear (tool outputs are hashed), reads continue
-unrecorded while the log cannot be written, and the signed head sits on the audit volume, so a rollback to an
-earlier saved head needs an external anchor to detect; **approver** answers carry no credential.
+ordinary, monitored write) is trusted when a later run reads it back; **audit**: records keep call arguments in
+clear (tool outputs are hashed), and the signed head sits on the audit volume, so a rollback to an earlier saved
+head needs an external anchor to detect; **approver** answers carry no credential.
 
 ## 11. Credits and references
 
