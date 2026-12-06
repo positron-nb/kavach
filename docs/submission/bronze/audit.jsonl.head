@@ -3,10 +3,10 @@
  "log": "audit.jsonl",
  "count": 12,
  "last_seq": 11,
- "last_hash": "7ae63ec0b6acf44176041e178d61ca2c3119196d3c9e922b401fdc595979e3fd",
- "merkle_root": "2f3e326d2505bea061b437685231fbf6a4d543f2136a7c4bdf6a9e792c91cb96",
+ "last_hash": "0e9aac502731d3c8a6508d701315cb5a79ca4475f3d4a6f223beafca585e3a04",
+ "merkle_root": "d1eae739d984471d4e44c63c9e37bab74950d806fcaf1790fcc199bb829977b4",
  "key_id": "kavach:8ca79a3b85b45cc6",
  "public_key": "wpN372snnH5kDHaSYPD04IsIALxpTH9_3b6lgEmWqPw",
- "updated": "2026-12-05T19:46:57.518497Z",
- "sig": "CthgiiyDTBqTARZYntfd4pfsLLQYGyI0aLPKdOHF5iOp8KhDYcKKvdReFBIvNbuIUnp2cZEmubsQHS2GTYtFDQ"
+ "updated": "2026-12-06T18:22:41.061166Z",
+ "sig": "GS7gA_eZZWOQBsSPyvciRV5aeC-tPmb-z0XShItCzMYGYZJ6hyem_10kSuUs_qn53O6lPUOFbJbB3pkGbs9yDg"
 }
