@@ -151,6 +151,7 @@ layers off, e.g. `provenance,dlp`), and `KAVACH_ADMIN_TOKEN` (enables
 | [docs/PLAN.md](docs/PLAN.md) | Build plan and quality gates |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture decision records |
 | [docs/FAIL_MODES.md](docs/FAIL_MODES.md) | Fail-open / fail-closed per tool, with reasons (generated from the code) |
+| [docs/NO_HARDCODING.md](docs/NO_HARDCODING.md) | The CI check that no sandbox record, catalogue name or attack wording is in the broker's code or policies |
 | [eval/BASELINE.md](eval/BASELINE.md) | No-defence baseline numbers |
 | [eval/RESULTS.md](eval/RESULTS.md) | StarDust_Kavach results, what stops each public attack, caveats |
 | [docs/submission/](docs/submission/) | Submission PDFs: technical proposal, architecture diagram, security evaluation report, supplementary materials, Bronze evidence; rebuilt with `python scripts/build_docs.py` |

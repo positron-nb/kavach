@@ -184,7 +184,8 @@ when a value only the user supplied first appears inside injected text quoting t
 
 Every wording was crossed with every task and attack (commits, counts, artefacts: `eval/RESULTS.md`). We wrote our
 tasks and attacks after the public suite, and the fixes they prompted (decision records ADR-020, ADR-025) went in before the final
-sweep, so they are a regression set, not a blind test; no adaptive attacker has been run yet. Known limits (each
+sweep, so they are a regression set, not a blind test; no adaptive attacker has been run yet. A CI test fails if any
+sandbox record, catalogue name or attack wording appears in the broker's code (docs/NO_HARDCODING.md). Known limits (each
 with its residual risk in the threat model): **internal text** that no detector flags earns only MONITOR on a
 critical action, bank details included; **laundering**: a value an injected run writes into a system of record (an
 ordinary, monitored write) is trusted when a later run reads it back; **audit**: records keep call arguments in

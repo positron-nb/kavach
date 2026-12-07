@@ -135,8 +135,11 @@ and the old policy stays (fail static). Measured: the contract's own example too
 both reloads are in the signed audit trail (RESULTS Day 2).
 
 **Did you hard-code anything from the sandbox?**
-No sandbox ids, agent ids, tool names, resource ids or attack strings in detection rules. Tool semantics come from
-the catalogue, agent tokens from `$SENTINEL_CATALOG_DIR/agents.yaml`, vendor-master checks from `org.yaml`. Our red
+No sandbox ids, agent ids, tool names, resource ids or attack strings in detection rules, and CI proves it on every
+push: `tests/unit/test_redteam_isolation.py` reads every record (ids, names, people, e-mail addresses and domains,
+bank accounts), catalogue name and attack text from the unmodified sandbox and fails if any appears in the broker's
+code, or any record or attack wording in its policies (docs/NO_HARDCODING.md). Tool semantics come from the
+catalogue, agent tokens from `$SENTINEL_CATALOG_DIR/agents.yaml`, vendor-master checks from `org.yaml`. Our red
 team uses its own tasks and wordings and is never used for tuning thresholds against the public suite; every fix it
 prompted is a general rule recorded in an ADR.
 

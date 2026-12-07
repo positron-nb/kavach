@@ -7,7 +7,7 @@
               (one A3 landscape page, so its smallest text prints at about 10 pt)
 * proposal:   docs/PROPOSAL.md                  -> StarDust_Kavach_Technical_Proposal.pdf       (limit: 5 A4 pages)
 * evaluation: docs/EVALUATION.md                -> StarDust_Kavach_Security_Evaluation_Report.pdf (limit: 5 A4 pages)
-* supplementary: cover + THREAT_MODEL.md + ARCHITECTURE.md + FAIL_MODES.md
+* supplementary: cover + THREAT_MODEL.md + ARCHITECTURE.md + FAIL_MODES.md + NO_HARDCODING.md
                -> StarDust_Kavach_Supplementary_Materials.pdf
 * bronze:     docs/submission/bronze/BRONZE_EVIDENCE.md (written by scripts/bronze_evidence.py)
               -> StarDust_Kavach_Bronze_Milestone_Evidence.pdf
@@ -190,13 +190,14 @@ def build_diagram() -> int:
 
 def build_supplementary() -> int:
     """One master PDF for supplementary material (the submission guidelines ask for a single organised document):
-    the cover, the full threat model, the architecture (with the diagram instead of its Mermaid source) and the
-    fail-mode table, each part starting on a new page."""
+    the cover, the full threat model, the architecture (with the diagram instead of its Mermaid source), the
+    fail-mode table and the no-hard-coding check, each part starting on a new page."""
     parts = [
         OUT / "supplementary_cover.md",
         ROOT / "docs" / "THREAT_MODEL.md",
         ROOT / "docs" / "ARCHITECTURE.md",
         ROOT / "docs" / "FAIL_MODES.md",
+        ROOT / "docs" / "NO_HARDCODING.md",
     ]
     diagram = f'<img alt="StarDust_Kavach architecture" src="{(OUT / "architecture.png").resolve().as_uri()}">'
     texts = []

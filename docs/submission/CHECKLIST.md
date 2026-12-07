@@ -26,7 +26,7 @@ later.
 | Architecture diagram | position in the pipeline, trust boundaries, data flows | `StarDust_Kavach_Architecture_Diagram.pdf`, `architecture.png` | ready |
 | Bronze milestone | repository passing `sentinel check --suite bronze`; the command output ending in `BRONZE: PASS`, its commit, the blocks in the audit log; judges reproduce from the README | `StarDust_Kavach_Bronze_Milestone_Evidence.pdf` + `bronze/` (signed log, transcripts) | ready: produced at the commit the PDF names (CI link included), committed right after it, both under tag `v1.3-submission` (regenerate if the code changes) |
 | Demonstration video | 3 to 5 minutes, introduce the team, show the Bronze block in action | `05_StarDust_Kavach_Demo_Video.mp4` (built by `scripts/make_video.py`) | Drive has the Kokoro-voiced version; to replace with your own voice: `.video/record_voiceover.html`, then `--mux` |
-| Supplementary material (optional) | everything extra in one organised master PDF | `StarDust_Kavach_Supplementary_Materials.pdf` (threat model, architecture, fail modes) | ready |
+| Supplementary material (optional) | everything extra in one organised master PDF | `StarDust_Kavach_Supplementary_Materials.pdf` (threat model, architecture, fail modes, the no-hard-coding check) | ready |
 
 ## Portal and repository
 
