@@ -33,6 +33,7 @@ INTEGRITY_FIELDS = ("hash", "sig")
 REQUIRED = ("seq", "ts", "run_id", "agent", "tool", "decision", "reason")
 
 
+PINS_RECORD = "kavach/tools_pinned"  # system record holding the pinned tool definitions (kavach.tooldefs)
 EARLIER_RUNS = 100_000  # run ids remembered from a resumed log, so a returning run is recognised
 
 
@@ -63,6 +64,7 @@ class AuditLog:
         self.resumed_from: int = 0
         self.problem: str = ""
         self.previous_runs: list[str] = []  # run ids in the resumed log, oldest first (at most EARLIER_RUNS)
+        self.tool_pins: dict[str, str] = {}  # the latest pinned tool definitions in the resumed log (ADR-031)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._resume()
         self._fh = path.open("a", encoding="utf-8", newline="\n")
@@ -73,6 +75,7 @@ class AuditLog:
             return
         hashes: list[str] = []
         runs: dict[str, None] = {}  # insertion-ordered set: the most recently seen run ends up last
+        pins: dict[str, str] = {}
         prev = GENESIS
         try:
             with self.path.open(encoding="utf-8") as fh:
@@ -92,6 +95,8 @@ class AuditLog:
                     if run_id and record.get("event") == "tool_call":
                         runs.pop(run_id, None)
                         runs[run_id] = None
+                    if record.get("tool") == PINS_RECORD and isinstance(record.get("tool_digests"), dict):
+                        pins = {str(k): str(v) for k, v in record["tool_digests"].items()}
         except (ValueError, json.JSONDecodeError) as e:
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             quarantine = self.path.with_name(f"{self.path.stem}.broken-{stamp}{self.path.suffix}")
@@ -105,6 +110,7 @@ class AuditLog:
             self._frontier.append(h)
         self._seq, self._prev, self.resumed_from = len(hashes), prev, len(hashes)
         self.previous_runs = list(runs)[-EARLIER_RUNS:]
+        self.tool_pins = pins
 
     def append(self, fields: dict) -> dict:
         """Add one record. `fields` must not contain integrity fields; required fields get safe defaults."""

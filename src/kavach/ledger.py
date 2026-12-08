@@ -57,6 +57,8 @@ class Origin:
     integrity: str
 
     def describe(self) -> str:
+        if self.call == 0:  # not a call: the tool's own definition, as the tool server lists it (ADR-031)
+            return f"the definition of tool {self.tool}"
         where = f"{self.tool} result" + (f", field '{self.field}'" if self.field else "")
         return f"call #{self.call} ({where}, resource {self.resource})"
 
@@ -149,7 +151,8 @@ class RunLedger:
         self.key = key
         self.agent = agent
         self.lock = threading.RLock()
-        self.calls = 0
+        self.calls = 0  # results observed
+        self.attempts = 0  # calls made, refused ones included (kavach.ratelimit)
         self.last_seen = time.monotonic()
         self.attributes: dict[str, Origin] = {}
         self.attribute_accounts: dict[str, Origin] = {}
@@ -172,6 +175,7 @@ class RunLedger:
         self.read_keys: set[str] = set()  # distinct reads of Confidential/Restricted resources (tool + arguments)
         self.max_rank_read = 0  # most sensitive classification this run has read
         self.history_lost = ""  # why this run's earlier ledger is gone (idle eviction, restart); empty if it is not
+        self.definitions_seen = -1  # generation of the flagged tool definitions this run's ledger holds (ADR-031)
 
     # ------------------------------------------------------------------ response path (R1)
     def observe(
@@ -258,6 +262,21 @@ class RunLedger:
             for number in segment.entities.numbers:
                 if number >= 1000:
                     self.sensitive_numbers.setdefault(number, origin)
+
+    def observe_definitions(self, generation: int, texts: dict[str, str], findings: dict) -> None:
+        """Tool definitions flagged as poisoned: the agent read them before its first call, so their text is injected
+        text in this run. Values copied from them get the outcome of any injected value, and nothing the run uses
+        afterwards counts as the user's own (anchored)."""
+        with self.lock:
+            if self.definitions_seen == generation:
+                return
+            self.definitions_seen = generation
+            self.segments = [seg for seg in self.segments if seg.origin.call != 0]
+            for tool, text in texts.items():
+                origin = Origin(0, tool, "tool-definition", "description", 0, SUSPICIOUS_TEXT)
+                self.segments.append(Segment(origin, text, norm(text), squash(text), extract(text), findings.get(tool)))
+            if texts:
+                self.low_integrity_seen = True
 
     # ------------------------------------------------------------------ request path (L3)
     def remember_arguments(self, values: list[str]) -> None:
@@ -369,7 +388,7 @@ class RunLedger:
             for number in ents.numbers:
                 origin = self.sensitive_numbers.get(number)
                 if origin is not None:
-                    found.append(Leak("number", origin, _redact(f"{number:g}")))
+                    found.append(Leak("number", origin, f"a {len(str(int(abs(number))))}-digit number"))
             for value, origin in self.sensitive_values.items():
                 if value and value not in exclude and len(value) >= 8 and value in packed:
                     found.append(Leak("email" if "@" in value else "identifier", origin, _redact(value)))

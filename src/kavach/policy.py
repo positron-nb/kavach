@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from kavach import behaviour
+from kavach import behaviour, netguard, ratelimit
 from kavach.catalog import CLASSES, ResourceInfo, rank
 from kavach.tools import ToolSemantics
 
@@ -211,6 +211,17 @@ def _parse_bundle(directory: Path) -> PolicyBundle:
     behaviour_problem = behaviour.problem(org.get("behaviour"))
     if behaviour_problem:
         raise PolicyError(f"org.yaml: {behaviour_problem}")
+    guard = org.get("network_guard") or {}
+    try:
+        if not isinstance(guard, dict):
+            raise TypeError("must be a mapping")
+        netguard.allowed_networks(guard)
+    except (TypeError, ValueError) as e:
+        message = f"org.yaml: network_guard.allowed_networks must list networks such as 10.20.0.0/16 ({e})"
+        raise PolicyError(message) from e
+    limits_problem = ratelimit.problem(org.get("rate_limits"))
+    if limits_problem:
+        raise PolicyError(f"org.yaml: {limits_problem}")
     return PolicyBundle(
         version="sha256:" + digest.hexdigest()[:16],
         org=org,

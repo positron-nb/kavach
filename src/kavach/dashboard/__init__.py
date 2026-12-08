@@ -40,7 +40,8 @@ def _records(path: Path) -> list[dict]:
 def _slim(record: dict) -> dict:
     keep = ("seq", "ts", "event", "run_id", "agent", "tool", "decision", "reason", "summary", "risk_score",
             "trust_score", "signals", "policy_ids", "taxonomy", "remediation", "resource", "classification",
-            "latency_ms", "approved", "executed", "policy_version", "args", "modified_fields")  # fmt: skip
+            "latency_ms", "approved", "executed", "policy_version", "args", "withheld_args",
+            "modified_fields")  # fmt: skip
     return {k: record[k] for k in keep if k in record}
 
 

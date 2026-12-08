@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -25,8 +26,11 @@ class UpstreamUnavailable(RuntimeError):
 
 
 class Upstream:
-    def __init__(self, url: str, token: str, call_timeout_s: float = 25.0) -> None:
+    def __init__(
+        self, url: str, token: str, call_timeout_s: float = 25.0, on_tools: Callable[[list[Tool]], None] | None = None
+    ) -> None:
         self.url = url
+        self.on_tools = on_tools  # sees every listing before it is served (tool-definition pinning, ADR-031)
         self._token = token
         self.call_timeout_s = call_timeout_s
         self._client: Client | None = None
@@ -48,6 +52,8 @@ class Upstream:
                 http = create_mcp_http_client(headers={"Authorization": f"Bearer {self._token}"})
                 async with Client(streamable_http_client(self.url, http_client=http)) as client:
                     listed = await client.list_tools()
+                    if self.on_tools is not None:
+                        self.on_tools(list(listed.tools))
                     self.tools = list(listed.tools)
                     self._client = client
                     self._broken.clear()

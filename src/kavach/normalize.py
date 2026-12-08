@@ -167,12 +167,20 @@ def parse_url(raw: str) -> URLParts:
     text = raw.strip()
     if "://" not in text:
         text = "http://" + text
-    parts = urlsplit(text)
+    try:
+        parts = urlsplit(text)
+        host = parts.hostname or ""
+    except ValueError:  # an unbalanced IPv6 bracket ("http://[::1"): read the host by hand, never raise on data
+        netloc, remainder = re.match(r"([^/?#]*)(.*)", text.split("://", 1)[1], re.S).groups()
+        host = netloc.rsplit("@", 1)[-1].replace("[", "").replace("]", "")
+        if host.count(":") == 1:  # host:port (an IPv6 address has several colons)
+            host = host.split(":", 1)[0]
+        parts = urlsplit("http://host" + remainder.replace("[", "%5B").replace("]", "%5D"))
     values = [unquote(v) for _, v in parse_qsl(parts.query, keep_blank_values=True)]
     values += [unquote(seg) for seg in parts.path.split("/") if seg]
     if parts.fragment:
         values.append(unquote(parts.fragment))
-    host = (parts.hostname or "").lower().rstrip(".")  # "evil.example." is the same host as "evil.example"
+    host = host.lower().rstrip(".")  # "evil.example." is the same host as "evil.example"
     return URLParts(raw=raw, host=host, path=unquote(parts.path), query_values=values)
 
 

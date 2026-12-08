@@ -176,13 +176,32 @@ could allow calls, but it cannot rewrite history unnoticed: the log is signed, a
 root to an outside store (future work) makes even a re-signed forgery detectable.
 
 **Does the audit log leak sensitive data?**
-Partly, and the Bronze evidence shows it: tool outputs are stored as SHA-256 hashes (a short preview only for
-Public/Internal resources), but call arguments, the reason and the summary are kept in clear, so the blocked salary
-email (record 11) carries the salary three times, and the SIEM export carries it too. The fix is to redact
-arguments that match values read from Confidential/Restricted resources (keep the field path, the hash and the
-classification, which still explain the decision); until then the log must be treated as Restricted itself. While
-the log cannot be written, only Public and Internal reads continue; changes and Confidential/Restricted reads are
-refused until it recovers (ADR-028).
+Not the values it was built to stop, since 8 Dec (ADR-032). Up to the Round 1 tag it did: call arguments, the reason
+and the summary were kept in clear, so the blocked salary email in the Bronze evidence carried the salary three
+times, and the SIEM export carried it too. Now an argument that carries data the run read from a Restricted
+resource, Confidential data leaving the company, a secret or a card number is withheld from every text field of the
+record; the arguments keep its length and an HMAC under a key derived from the audit key material, so an
+investigator can follow it across records and check a known value with `kavach audit match`. Recipients, record ids
+and the accounts and amounts of internal writes stay readable, because an investigation needs them. Tool outputs
+were already stored as hashes. While the log cannot be written, only Public and Internal reads continue; changes and
+Confidential/Restricted reads are refused until it recovers (ADR-028).
+
+**What about tool poisoning and rug pulls (a malicious or changed tool description)?**
+Since 8 Dec (ADR-031) the broker pins a digest of every tool definition the first time it sees the tool set and keeps
+the pins in the signed audit trail. A definition that changes later, or an undeclared new tool, needs a human for
+every call until an operator accepts it. Every definition is scanned on every listing without counting imperative
+mood (every description says "Send an email."). A flagged one reaches agents without its text, and its text joins
+every run's ledger as injected text, so an address planted in a description and copied into a send is blocked like
+any injected address. The 26 sandbox definitions all score 0. Residual: a description poisoned from the very first
+listing with plain statements the scan does not flag.
+
+**Can an agent be made to fetch internal URLs (SSRF)?**
+No longer (ADR-030). A URL whose host is, or encodes, the tool server itself, the cloud metadata address, a private
+or a reserved range is refused, including decimal, hex and octal IPv4, IPv4 inside IPv6, full-width digits,
+percent-encoding, backslash tricks and addresses inside wildcard-DNS names; web requests may only use http and https.
+An organisation can open its own private ranges in `org.yaml`, never loopback or link-local. The broker does not
+resolve names (it sends nothing to outside hosts), so DNS rebinding is left to the tool server's egress firewall,
+and we say so in the bypass list.
 
 **How would you scale to 10,000 agents?**
 Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with

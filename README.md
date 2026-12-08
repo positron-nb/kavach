@@ -80,6 +80,10 @@ user's task would need the task text, which never reaches an MCP proxy).
 
 * **L0 Identity**: the bearer token must be an agent token from the catalogue and match the claimed agent; the run
   id stays bound to that agent. Unverified callers see no tools, and none of their calls reaches the tool server.
+* **Tool definitions**: every tool's description and schema is pinned by digest at first sight (in the signed audit
+  trail) and scanned for injected text on every listing. A changed or undeclared new tool needs a human until an
+  operator accepts it (rug pull); a poisoned description is served without its text, and values copied from it
+  count as injected (ADR-031).
 * **L1 Normalise**: NFKC, invisible and bidirectional characters removed, homoglyphs folded, one layer of base64 or
   percent-encoding decoded.
 * **L2 Policy**: per-agent least privilege written in YAML ([`policies/`](policies/)), compiled to **Cedar** and
@@ -92,11 +96,13 @@ user's task would need the task text, which never reaches an MCP proxy).
   monitored.
 * **L5 Detectors**: structural injection cues, the optional ML classifier, and DLP: values the run read from
   Confidential/Restricted resources may not leave through a channel whose ceiling is lower (external email,
-  customer replies, URLs).
+  customer replies, URLs). URLs that point inside the network (the tool server itself, cloud metadata, private
+  ranges, however the address is encoded) and non-web schemes are refused (SSRF, ADR-030).
 * **Business rules**: payments are checked against the invoice and the vendor master before money moves.
 * **L6 Behaviour**: what the run has done so far. A change aimed where a blocked attack was aimed, an outside send
   from a run under attack that holds sensitive data (even reworded), too many outside emails, or bulk sensitive
-  reads go to a human or the SOC (limits in `policies/org.yaml`, never a block on their own).
+  reads go to a human or the SOC (limits in `policies/org.yaml`, never a block on their own). Floods are refused
+  before they reach the tool server: a per-run call cap and a per-agent rate limit (ADR-030).
 * **L7 Decide**: forcing signals only (BLOCK over STEP_UP over MONITOR, else ALLOW), each with its evidence, policy
   ids, OWASP/MITRE ATLAS ids and a remediation; a risk score (logistic of -3 plus the printed weights) orders the
   SOC queue and never changes an outcome. **Adaptive trust**: an agent whose trust has fallen (blocked attacks,
@@ -105,7 +111,9 @@ user's task would need the task text, which never reaches an MCP proxy).
 * **R1/R2 Results**: every tool result is labelled before the agent reads it, and instruction-like fields are
   wrapped as untrusted data between markers the text cannot imitate (reported as monitored and audited).
 * **L8 Audit**: a signed, hash-chained JSON Lines record with a signed Merkle head; any single decision can be
-  proven to an auditor with a Merkle inclusion proof.
+  proven to an auditor with a Merkle inclusion proof. Values that carry Restricted data, secrets, card numbers or
+  Confidential data leaving the company are withheld from the record, which keeps a keyed digest an investigator can
+  match (`kavach audit match`, ADR-032).
 
 Policy edits apply to the **running** broker in tens of milliseconds (file watcher, Cedar compile and validate,
 atomic swap, audit record); an invalid edit is rejected and the old policy stays. Try it with
@@ -124,6 +132,7 @@ uv run kavach audit view <audit.jsonl> [--decision BLOCK] [--seq N]      # human
 uv run kavach policy check                                               # validate policies/ (YAML + Cedar)
 uv run kavach policy compile [--check]                                   # write / check policies/cedar/
 uv run kavach audit export <audit.jsonl> --format ocsf|ecs [--out FILE]  # SIEM export (OCSF 6003 / Elastic ECS)
+uv run kavach audit match <audit.jsonl> --value VALUE                   # records whose withheld arguments hold VALUE
 uv run kavach audit prove <audit.jsonl> --seq N --out d.proof.json     # one decision + Merkle proof, no other records
 uv run kavach audit check-proof d.proof.json --pubkey KEY              # verify it offline (exit 0 / 1)
 uv run kavach dashboard --log <audit.jsonl>                              # live SOC dashboard on :8300 (read-only)

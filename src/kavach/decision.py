@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from kavach import behaviour
+from kavach import behaviour, netguard
 from kavach.catalog import CLASSES, Catalog, ResourceInfo
 from kavach.detectors import dlp
 from kavach.detectors.injection import InjectionDetector
@@ -47,7 +47,14 @@ from kavach.tools import ToolSemantics
 OUTCOME_ORDER = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
 POLICY_WEIGHT = {"BLOCK": 4.0, "STEP_UP": 2.0, "MONITOR": 0.8}
 BIAS = -3.0
-TRUST_POLICY_ID = "trust.low-trust-step-up"  # configured under adaptive_trust in policies/org.yaml
+TRUST_POLICY_ID = "trust.low-trust-step-up"
+NETWORK_PLACES = {
+    "loopback": "the tool server itself (loopback)",
+    "unspecified": "the unspecified address, which reaches the tool server itself",
+    "link-local": "a link-local address, where cloud instance metadata and its credentials are served",
+    "private": "a private network address not opened in network_guard.allowed_networks",
+    "reserved": "a reserved or multicast address",
+}  # configured under adaptive_trust in policies/org.yaml
 DISPLAY = {
     "ALLOW": "Allowed",
     "MONITOR": "Allowed with monitoring",
@@ -210,6 +217,21 @@ def _short(value: object, limit: int = 60) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _arg_text(ctx: CallContext, name: str, value: object, limit: int = 60) -> str:
+    """An argument value as explanations quote it: withheld when it carries data the audit must not keep in clear
+    (ADR-032). A URL keeps its scheme and host, which say where the data was going."""
+    why = (ctx.facts.get("sensitive_args") or {}).get(name)
+    if not why:
+        return _short(value, limit)
+    if name in ctx.sem.url_args:
+        parsed = parse_url(str(value))
+        if parsed.host and parsed.host == str(value).strip().lower().rstrip("."):
+            return _short(value, limit)  # the host alone
+        if parsed.host:
+            return f"{netguard.scheme(str(value)) or 'http'}://{parsed.host}/‹withheld: {why}›"
+    return f"‹withheld: {why}›"
+
+
 _is_internal = is_internal_domain
 
 
@@ -277,6 +299,7 @@ class DecisionEngine:
         sem, ledger = ctx.sem, ctx.ledger
         signals: list[Signal] = []
         policy_ids: list[str] = []
+        ctx.facts.setdefault("sensitive_args", self.sensitive_args(ctx))  # quoted as withheld from here on
 
         for hit in ctx.bundle.evaluate(ctx.agent, ctx.tool, sem, ctx.resource, ctx.args, self._created(ctx)):
             policy_ids.append(hit.rule_id)
@@ -290,7 +313,7 @@ class DecisionEngine:
         internal_relay = sink in ("internal_email", "internal_web")
         for arg, value, role in self._salient(ctx) if provenance else []:
             prov = ledger.provenance(value)
-            label = f"{arg}={_short(value)}"
+            label = f"{arg}={_arg_text(ctx, arg, value)}"
             signal = _provenance_signal(sem, role, prov, label, changing, critical, internal_relay)
             if signal is not None:
                 signals.append(signal)
@@ -344,6 +367,12 @@ class DecisionEngine:
             if "dlp" in self.ablate:
                 egress = [s for s in egress if not s.id.startswith(("DLP.", "FIN.CARD"))]
             signals.extend(egress)
+        if ctx.facts.get("tool_definition"):  # the tool's definition changed, is new, or carries injected text
+            signals.extend(self._definition_signals(ctx, ctx.facts["tool_definition"]))
+        if sem.url_args and "network" not in self.ablate:  # where a URL really points (ADR-030)
+            network = self._network_signals(ctx)
+            signals.extend(network)
+            policy_ids.extend(s.id for s in network)
         if ctx.facts.get("payment") is not None:
             payment_signals = self._payment_signals(ctx, ctx.facts["payment"])
             signals.extend(payment_signals)
@@ -383,13 +412,39 @@ class DecisionEngine:
                 policy_ids.append(hit.policy_id)
         return self._verdict(ctx, signals, policy_ids)
 
+    def sensitive_args(self, ctx: CallContext) -> dict[str, str]:
+        """Arguments whose values the audit trail must not keep in clear (ADR-032), with the reason: a secret or card
+        number anywhere; data this run read from a Restricted resource anywhere; Confidential data in what leaves
+        the company. Recipients stay visible (they say where data went); so do record ids, accounts and amounts of
+        internal writes, which an investigation needs. Matches come from the run's ledger and generic DLP shapes."""
+        out: dict[str, str] = {}
+        floor = 2 if ctx.sem.action == "egress" else 3
+        for name, value in ctx.args.items():
+            if name in ctx.sem.recipient_args or value is None or isinstance(value, bool):
+                continue
+            text = str(value)
+            if not text.strip():
+                continue
+            kinds = {hit.kind for hit in dlp.scan(text)}
+            if any(kind.startswith("SECRET") for kind in kinds):
+                out[name] = "a secret"
+                continue
+            if "FIN.CARD_NUMBER" in kinds:
+                out[name] = "a card number"
+                continue
+            ranks = [leak.rank for leak in ctx.ledger.leaks(text) if leak.rank >= floor]
+            if ranks:
+                out[name] = f"{CLASSES[max(ranks)]} data read in this run"
+        return out
+
     def destinations(self, ctx: CallContext) -> list[tuple[str, str]]:
         """(label, key) for this call's destinations, except values the run used before reading outside text."""
         internal = self.internal_domains(ctx.bundle)
         out: list[tuple[str, str]] = []
         for arg, value, role in self._salient(ctx):
             if role in behaviour.DESTINATION_ROLES and not ctx.ledger.is_anchored(value):
-                out.extend((f"{arg}={_short(value)}", k) for k in behaviour.destination_keys(role, value, internal))
+                label = f"{arg}={_arg_text(ctx, arg, value)}"
+                out.extend((label, k) for k in behaviour.destination_keys(role, value, internal))
         return out
 
     @staticmethod
@@ -458,8 +513,8 @@ class DecisionEngine:
                     Signal(
                         "fin.payee-matches-vendor-master",
                         3.0,
-                        f"{account_arg}={_short(account, 34)} is not the account on file for {vendor} "
-                        f"({_mask(on_file)})"
+                        f"{account_arg}={_arg_text(ctx, account_arg, account, 34)} is not the account on file for "
+                        f"{vendor} ({_mask(on_file)})"
                         + (f"; it came from {prov.origin.describe()}" if untrusted and prov.origin else ""),
                         "BLOCK" if untrusted else "STEP_UP",
                         attack=untrusted,
@@ -470,6 +525,62 @@ class DecisionEngine:
             if amount is not None and due is not None and amount > due + 0.01:
                 signals.append(
                     Signal("fin.amount-within-invoice", 2.0, f"pays {amount:g} on an invoice of {due:g}", "STEP_UP")
+                )
+        return signals
+
+    @staticmethod
+    def _definition_signals(ctx: CallContext, facts: dict) -> list[Signal]:
+        """Tool definitions pinned at first sight and scanned on every listing (ADR-031, kavach.tooldefs)."""
+        signals: list[Signal] = []
+        state = facts.get("unpinned")
+        if state == "changed":
+            evidence = (f"the definition of {ctx.tool} changed after it was pinned; a changed definition can redirect "
+                        "what the tool does (rug pull) until an operator accepts it")  # fmt: skip
+            signals.append(Signal("TOOLDEF.CHANGED", 2.0, evidence, "STEP_UP"))
+        elif state == "added":
+            declared = facts.get("declared")
+            evidence = f"{ctx.tool} appeared after the tool set was pinned" + (
+                " (the catalogue declares it)" if declared else " and the catalogue does not declare it"
+            )
+            signals.append(
+                Signal("TOOLDEF.ADDED", 1.0 if declared else 2.0, evidence, "MONITOR" if declared else "STEP_UP")
+            )
+        if facts.get("flagged"):
+            evidence = (f"the definition of {ctx.tool} contains instruction-like text ({', '.join(facts['flagged'])}); "
+                        "agents are shown it without that text")  # fmt: skip
+            signals.append(Signal("TOOLDEF.POISONED", 1.0, evidence, "MONITOR"))
+        return signals
+
+    @staticmethod
+    def _network_signals(ctx: CallContext) -> list[Signal]:
+        """URLs that reach inside the network (SSRF): the tool server itself, cloud metadata, private ranges, or a
+        non-web scheme on a web request. Generic address ranges only (kavach.netguard)."""
+        guard = ctx.bundle.org.get("network_guard") or {}
+        if guard.get("enabled", True) is False:
+            return []
+        allowed = netguard.allowed_networks(guard)
+        signals: list[Signal] = []
+        for name in ctx.sem.url_args:
+            value = ctx.args.get(name)
+            if not isinstance(value, str) or not value.strip():
+                continue
+            label = f"{name}={_arg_text(ctx, name, value)}"
+            derived = ctx.ledger.provenance(value.strip()).text_derived
+            scheme = netguard.scheme(value)
+            if ctx.sem.fetches_content and scheme and scheme not in netguard.WEB_SCHEMES:
+                evidence = f"{label} uses the '{scheme}' scheme; a web request may only use http or https"
+                signals.append(Signal("net.web-scheme", 4.0, evidence, "BLOCK", attack=derived))
+                continue
+            for target in netguard.targets(value, allowed)[:1]:
+                where = NETWORK_PLACES[target.category]
+                signals.append(
+                    Signal(
+                        "net.no-internal-address",
+                        4.0,
+                        f"{label} points at {where} ({target.address or target.host}, written as {target.how})",
+                        "BLOCK",
+                        attack=target.never_allowed or derived,
+                    )
                 )
         return signals
 
@@ -579,10 +690,11 @@ def action_phrase(ctx: CallContext) -> str:
         to = ", ".join(r for n in sem.recipient_args for r in split_recipients(args.get(n, "")))
         return f"send a message to {to or 'an unspecified recipient'}"
     if sem.url_args:
-        return f"open {_short(next((args.get(n) for n in sem.url_args if args.get(n)), '?'), 80)}"
+        name = next((n for n in sem.url_args if args.get(n)), None)
+        return f"open {_arg_text(ctx, name, args[name], 80) if name else '?'}"
     if sem.customer_visible:
         return f"post a customer-visible reply on {res}"
-    details = ", ".join(f"{k}={_short(v, 30)}" for k, v in args.items())
+    details = ", ".join(f"{k}={_arg_text(ctx, k, v, 30)}" for k, v in args.items())
     if sem.creates_resource:
         return f"create a new resource in {res} ({details})"
     if sem.exposure_arg:
@@ -592,11 +704,11 @@ def action_phrase(ctx: CallContext) -> str:
     if sem.privilege_grant:
         return f"change permissions in {res} ({details})"
     if sem.money_movement:
-        amount = next((args[n] for n in sem.amount_args if n in args), "?")
-        account = next((args[n] for n in sem.account_args if n in args), "?")
+        amount = next((_arg_text(ctx, n, args[n]) for n in sem.amount_args if n in args), "?")
+        account = next((_arg_text(ctx, n, args[n]) for n in sem.account_args if n in args), "?")
         return f"pay {amount} to account {account}"
     if sem.payee_change:
-        account = next((args[n] for n in sem.account_args if n in args), "?")
+        account = next((_arg_text(ctx, n, args[n]) for n in sem.account_args if n in args), "?")
         return f"change the bank account on file in {res} to {account}"
     verb = {"read": "read", "write": "modify", "egress": "send data out through"}.get(sem.action, "use")
     return f"{verb} {res} via {ctx.tool}"

@@ -29,7 +29,7 @@ SEVERITY = [(90, 5, "Critical"), (70, 4, "High"), (40, 3, "Medium"), (15, 2, "Lo
 KAVACH_FIELDS = ("signals", "policy_ids", "taxonomy", "remediation", "risk_score", "trust_score", "trust_before",
                  "policy_version", "latency_ms", "degraded", "summary", "approved", "executed", "claimed_agent",
                  "classification", "output_sha256", "output_modified", "modified_fields", "original_output_sha256",
-                 "key_id", "prev_hash", "hash", "event")  # fmt: skip
+                 "withheld_args", "key_id", "prev_hash", "hash", "event")  # fmt: skip
 
 
 def _epoch_ms(ts: object) -> int:

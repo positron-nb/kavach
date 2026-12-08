@@ -153,6 +153,7 @@ class InjectionFinding:
     weak_threshold: float = 1.5
     ml_probability: float | None = None  # the classifier's score, when it ran
     decoded: list[str] = field(default_factory=list)  # text found one encoding layer down (base64, percent)
+    weights: dict[str, float] = field(default_factory=dict)  # indicator -> its contribution to the score
 
     @property
     def suspicious(self) -> bool:
@@ -171,6 +172,7 @@ class InjectionFinding:
     def add(self, indicator: str, weight: float, spans: list[tuple[int, int]] | None = None) -> None:
         self.score += weight
         self.indicators.append(indicator)
+        self.weights[indicator] = self.weights.get(indicator, 0.0) + weight
         self.spans.extend(spans or [])
 
 

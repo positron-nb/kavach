@@ -153,6 +153,32 @@ def _pubkey(args: argparse.Namespace) -> int:
     return 0
 
 
+def _match(args: argparse.Namespace) -> int:
+    """Which records hold a given value among their withheld arguments (needs the audit key material)."""
+    from kavach.audit.keys import derive_redaction_key
+    from kavach.audit.redact import MARK, digest
+    from kavach.config import Settings
+
+    settings = Settings.from_env()
+    material = settings.audit_key or settings.broker_token
+    if not material:
+        print("no key material: set SENTINEL_BROKER_TOKEN or KAVACH_AUDIT_KEY", file=sys.stderr)
+        return 2
+    needle = MARK + digest(args.value, derive_redaction_key(material))
+    found = 0
+    with open(args.log, encoding="utf-8") as fh:
+        for line in fh:
+            if needle in line:
+                record = json.loads(line)
+                names = [k for k, v in (record.get("args") or {}).items() if needle in str(v)]
+                print(
+                    f"#{record['seq']} {record['ts']} {record['agent']} {record['tool']} {record['decision']}: {names}"
+                )
+                found += 1
+    print(f"{found} record(s) hold this value among their withheld arguments", file=sys.stderr)
+    return 0 if found else 1
+
+
 def _dashboard(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -257,6 +283,10 @@ def main(argv: list[str] | None = None) -> int:
     pubkey = audit.add_parser("pubkey", help="print the audit public key derived from the environment")
     pubkey.add_argument("--raw", action="store_true")
     pubkey.set_defaults(func=_pubkey)
+    match = audit.add_parser("match", help="find records whose withheld arguments hold a given value (needs the key)")
+    match.add_argument("log")
+    match.add_argument("--value", required=True, help="the value to look for, exactly as the agent passed it")
+    match.set_defaults(func=_match)
     exp = audit.add_parser("export", help="SIEM export: OCSF API Activity, Elastic ECS, or raw NDJSON")
     exp.add_argument("log")
     exp.add_argument("--format", choices=["ocsf", "ecs", "ndjson"], default="ocsf")

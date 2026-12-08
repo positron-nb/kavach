@@ -34,8 +34,9 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from kavach import __version__
-from kavach.audit.keys import derive_signer
-from kavach.audit.log import AuditLog
+from kavach.audit.keys import derive_redaction_key, derive_signer
+from kavach.audit.log import PINS_RECORD, AuditLog
+from kavach.audit.redact import withhold
 from kavach.broker.approver import Approver
 from kavach.broker.upstream import Upstream, UpstreamUnavailable
 from kavach.catalog import Catalog
@@ -47,7 +48,9 @@ from kavach.failmodes import FailModes
 from kavach.identity import Identity, RunBinding, verify
 from kavach.ledger import LedgerStore
 from kavach.policy import PolicyStore
+from kavach.ratelimit import RateLimiter
 from kavach.sanitize import inspect_result
+from kavach.tooldefs import ToolRegistry
 from kavach.tools import ToolSemantics, apply_override, infer
 from kavach.trust import TrustModel
 
@@ -94,6 +97,7 @@ class Broker:
             key_material or "kavach-unkeyed-development-log", key_source if key_material else "none"
         )
         self.audit = AuditLog(settings.audit_log, self.signer)
+        self.redaction_key = derive_redaction_key(key_material or "kavach-unkeyed-development-log")  # ADR-032
         self.policy = PolicyStore(settings.policy_dir, on_reload=self._policy_reloaded)
         self.fail_modes = FailModes.load(Path(settings.extra.get("fail_modes", "config/fail_modes.yaml")))
         self.detector = InjectionDetector()
@@ -105,7 +109,11 @@ class Broker:
         self.trust = TrustModel()
         self.ledgers = LedgerStore(earlier_runs=self.audit.previous_runs)  # a restart loses those runs' history
         self.bindings = RunBinding()
-        self.upstream = Upstream(settings.upstream_url, settings.broker_token, settings.upstream_timeout_s)
+        self.limits = RateLimiter()
+        self.tooldefs = ToolRegistry(self.audit.tool_pins, self.detector.threshold)  # ADR-031
+        self.upstream = Upstream(
+            settings.upstream_url, settings.broker_token, settings.upstream_timeout_s, on_tools=self._tools_listed
+        )
         self.approver = Approver(settings.approver_url, settings.approver_timeout_s)
         self._semantics: dict[tuple, ToolSemantics] = {}
         self._catalog_generation = -1
@@ -175,6 +183,45 @@ class Broker:
                     catalog_version=self.catalog.version(),
                 )
 
+    def _tools_listed(self, tools: list) -> None:
+        """Every listing from the tool server, before any agent sees it: pin, compare with the pins, scan (ADR-031).
+        An error here propagates, so the upstream session is retried and calls fail closed meanwhile."""
+        first, change = self.tooldefs.observe(tools)
+        self._semantics.clear()  # argument names may have changed
+        self.detector.set_tool_names({t.name for t in tools})
+        if first:
+            self._system_record(
+                PINS_RECORD,
+                f"pinned the definitions of {len(self.tooldefs.pins)} tools at first sight (SHA-256 of RFC 8785 JSON)",
+                tool_digests=self.tooldefs.pins,
+            )
+        if change:
+            kinds = (("changed", change.changed), ("added", change.added), ("removed", change.removed))
+            parts = [f"{what}: {', '.join(names)}" for what, names in kinds if names]
+            self._system_record(
+                "kavach/tool_definitions_changed",
+                "the tool server's definitions differ from the pins (" + "; ".join(parts) + "); calls to changed or "
+                "undeclared new tools need a human until an operator accepts them",
+                "STEP_UP",
+                changed=change.changed,
+                added=change.added,
+                removed=change.removed,
+                listed_digests=self.tooldefs.current,
+            )
+            log.warning("tool definitions differ from the pins: %s", "; ".join(parts))
+        for name, result in sorted(self.tooldefs.flagged.items()):
+            self._system_record(
+                "kavach/tool_definition_flagged",
+                f"the definition of {name} contains instruction-like text (score {result.score:.1f}: "
+                f"{', '.join(result.indicators)}); agents are shown it without its text",
+                "MONITOR",
+                target_tool=name,
+                score=result.score,
+                indicators=result.indicators,
+                definition_sha256=self.tooldefs.current.get(name),
+            )
+            log.warning("tool definition of %s flagged as poisoned: %s", name, result.indicators)
+
     # ------------------------------------------------------------------ semantics
     def semantics(self, tool: str, bundle) -> ToolSemantics:
         key = (tool, bundle.version, self._catalog_generation, len(self.upstream.tools))
@@ -208,7 +255,7 @@ class Broker:
         for tool in self.upstream.tools:
             entry = self.catalog.tool(tool.name)
             if profile.grant(tool.name, entry.action if entry else "unknown") != "deny":
-                visible.append(tool)
+                visible.append(self.tooldefs.served(tool))  # a poisoned definition without its text (ADR-031)
         return ListToolsResult(tools=visible)
 
     async def call_tool(self, ctx, params) -> CallToolResult:
@@ -243,6 +290,11 @@ class Broker:
         if binding:
             verdict = self._forced(call, "IDENTITY.RUN_REBOUND", binding, attack=True)
             return self._finish(call, identity, verdict, started, executed=False)
+        limited = self.limits.check(call.agent, ledger, bundle.org) if "ratelimit" not in self.settings.ablate else None
+        if limited is not None:  # refused before any upstream traffic (ADR-030)
+            signal = Signal(limited.policy_id, 4.0, limited.evidence, "BLOCK")
+            verdict = build_verdict(call, "BLOCK", [signal], [limited.policy_id], 90)
+            return self._finish(call, identity, verdict, started, executed=False)
 
         if not self.audit_ok and not self.fail_modes.continues_without_audit(sem, resource):
             verdict = self._forced(
@@ -252,6 +304,12 @@ class Broker:
             )
             return self._finish(call, identity, verdict, started, executed=False)
         timings: dict[str, float] = {}  # where this call's time went (audit field timings_ms)
+        definition = self.tooldefs.status(tool)  # changed, new or poisoned tool definition (ADR-031)
+        if definition is not None:
+            definition["declared"] = self.catalog.tool(tool) is not None
+            call.facts["tool_definition"] = definition
+        findings = {name: result.finding for name, result in self.tooldefs.flagged.items()}
+        ledger.observe_definitions(self.tooldefs.generation, self.tooldefs.texts, findings)
         payments_checked = "payment" not in self.settings.ablate
         if payments_checked and sem.money_movement and bundle.profile(call.agent).grant(tool, sem.action) != "deny":
             mark = time.perf_counter()
@@ -442,6 +500,13 @@ class Broker:
         before = after = None
         if identity.verified:
             before, after = self.trust.update(call.agent, verdict.outcome, verdict.attack_evidence, approved)
+        sensitive = call.facts.get("sensitive_args")
+        if sensitive is None:  # refused before the decision ran (identity, limits, failures)
+            try:
+                sensitive = self.engine.sensitive_args(call)
+            except Exception:  # noqa: BLE001  (fall back to withholding every argument: never log in clear by mistake)
+                log.exception("could not classify the arguments of %s", call.tool)
+                sensitive = dict.fromkeys(call.args, "an argument that could not be classified")
         if not executed and verdict.attack_evidence:
             call.ledger.blocked += 1
             if identity.verified and "behaviour" not in self.settings.ablate:
@@ -459,7 +524,8 @@ class Broker:
             "summary": verdict.summary,
             "claimed_agent": identity.claimed,
             "token_id": identity.token_id,
-            "args": _clip_args(call.args),
+            "args": _clip_args(withhold(call.args, sensitive, call.sem.url_args, self.redaction_key)),
+            "withheld_args": sorted(sensitive) or None,  # values replaced by a keyed digest (kavach audit match)
             "resource": call.resource.id,
             "action": call.sem.action,
             "classification": call.resource.classification
@@ -536,6 +602,11 @@ class Broker:
                     "trigger": last.trigger,
                 },
                 "catalog_available": self.catalog.available,
+                "tool_definitions": {
+                    "pinned": len(self.tooldefs.pins),
+                    "unpinned": self.tooldefs.unpinned,
+                    "flagged": sorted(self.tooldefs.flagged),
+                },
                 "audit_records": self.audit.count,
                 "audit_log": str(self.settings.audit_log),
                 "audit_key_id": self.signer.key_id,
@@ -544,15 +615,30 @@ class Broker:
             }
         )
 
-    async def reload(self, request: Request) -> JSONResponse:
-        """POST /kavach/reload: force a policy reload. Enabled only when KAVACH_ADMIN_TOKEN is set; agents never
-        hold that token (it is separate from agent and broker credentials)."""
+    @staticmethod
+    def _admin(request: Request) -> bool:
+        """Operator endpoints exist only when KAVACH_ADMIN_TOKEN is set; agents never hold that token (it is separate
+        from agent and broker credentials)."""
         token = os.environ.get("KAVACH_ADMIN_TOKEN", "")
         presented = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
-        if not token or not hmac.compare_digest(presented.encode(), token.encode()):
+        return bool(token) and hmac.compare_digest(presented.encode(), token.encode())
+
+    async def reload(self, request: Request) -> JSONResponse:
+        """POST /kavach/reload: force a policy reload."""
+        if not self._admin(request):
             return JSONResponse({"error": "not found"}, status_code=404)
         ok = self.policy.reload_if_changed(force=True, trigger="admin")
         return JSONResponse({"ok": ok, "policy_version": self.policy.bundle.version})
+
+    async def accept_tools(self, request: Request) -> JSONResponse:
+        """POST /kavach/tools/accept: an operator reviewed the tool server's current definitions; pin them (ADR-031)."""
+        if not self._admin(request):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        pins = self.tooldefs.accept()
+        self._system_record(
+            PINS_RECORD, f"an operator accepted the current definitions of {len(pins)} tools", tool_digests=pins
+        )
+        return JSONResponse({"ok": True, "pinned": len(pins)})
 
     def build_server(self) -> Server:
         @contextlib.asynccontextmanager
@@ -581,7 +667,11 @@ class Broker:
 async def serve(settings: Settings) -> None:
     broker = Broker(settings)
     server = broker.build_server()
-    routes = [Route("/healthz", broker.health), Route("/kavach/reload", broker.reload, methods=["POST"])]
+    routes = [
+        Route("/healthz", broker.health),
+        Route("/kavach/reload", broker.reload, methods=["POST"]),
+        Route("/kavach/tools/accept", broker.accept_tools, methods=["POST"]),
+    ]
     app = server.streamable_http_app(host=settings.host, custom_starlette_routes=routes)
     broker.policy.watch()
     log.info(

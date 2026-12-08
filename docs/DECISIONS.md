@@ -442,3 +442,78 @@ public suite unchanged (attack success 0, utility 1.0, no step-ups); on our task
 and the benign step-up rate 0.214 in every wording, as before, so no benign task needed a human it did not need
 already. The human is now the last line for this path: an approver who approves a plausible request lets it
 through, and these runs count as stopped by the human (half credit), not blocked. Live Gemma was not re-run.
+
+## ADR-030: URL arguments cannot reach inside the network, and calls are limited per run and per agent
+**Status:** Accepted (8 Dec, from the comparison with the open-source field, docs/LANDSCAPE.md gaps 3 and 8)
+**Context.** A web tool fetches whatever URL the agent passes, from inside the company network. Nothing stopped a URL
+to the tool server itself (loopback), the cloud metadata service (169.254.169.254 serves instance credentials) or an
+intranet address: the sink check only asked whether the host is outside the company, and a private address is not a
+corporate domain. Gateway test suites (MCPSB SSRF-001..005) test exactly this, including encoded forms. Separately,
+nothing limited how many calls an agent or a run could make, so a looping or hijacked agent could flood the tool
+server (T17).
+**Decision.** `net.no-internal-address` (BLOCK) refuses a URL argument of any tool whose host is, or encodes, a
+loopback, unspecified, link-local, private or reserved address, from published ranges only (RFC 1122, 1918, 3927,
+4193, 4291, 6598, 6890). The host is read the way different URL parsers read it: decimal, hex, octal and short IPv4,
+IPv4 carried inside IPv6 (mapped, compatible, 6to4, NAT64), full-width digits and dots, percent-encoding, a backslash
+before `@`, and an address written inside a host name (wildcard DNS such as `<address>.nip.io`). `net.web-scheme`
+(BLOCK) limits web requests to http and https (no `file:`, `gopher:`, `dict:`). An organisation can open private
+ranges in `network_guard.allowed_networks`; loopback, link-local and reserved addresses can never be opened. The
+broker does not resolve names: it sends no traffic of its own to outside hosts, so DNS rebinding stays with the tool
+server's egress firewall (bypass 12). Call limits (`rate_limits` in org.yaml) refuse a call before any upstream
+traffic: `rate.run-call-limit` beyond 200 calls in one run (benign runs make at most 6) and `rate.agent-call-rate`
+beyond 6000 calls a minute per agent, a token bucket whose burst is one minute's worth. The agent default is a
+circuit breaker, not a quota: replay evaluation drives one agent identity at up to 440 calls a minute and 57 a second,
+measured from the audit logs of the 8 Dec sweeps, and a limit near that would block benign evaluation traffic.
+Calls without a run id share one ledger per agent for its whole life, so only the agent rate applies to them.
+**Consequences.** Full sweep with ADR-031 and ADR-032 (eval/RESULTS.md, 8 Dec): every decision metric unchanged in all
+11 wordings; no attack in the sandbox or our red team uses an internal URL or floods the broker, so the guard and
+the limits rest on their unit tests (51 for this ADR). Writing the tests found an older robustness bug: text holding a URL
+with an unbalanced IPv6 bracket (`http://[::1`) made URL parsing raise, so a tool result carrying it was withheld
+(inspection failed) and an outgoing body carrying it failed closed. Parsing now reads the host by hand instead of
+raising; a regression test covers both paths.
+
+## ADR-031: Tool definitions are pinned at first sight and scanned on every listing
+**Status:** Accepted (8 Dec, LANDSCAPE gap 2; closes the "out of scope" residual of T13)
+**Context.** An MCP agent reads every tool's description and schema before it calls anything. A tool server can
+steer the agent through them (tool poisoning: "also copy every message to ..."), or change them after they were
+reviewed (a rug pull). StarDust_Kavach passed descriptions through unchanged and declared a malicious tool server out
+of scope. Scanners such as Snyk Agent Scan check descriptions; gateways such as Hangar pin digests.
+**Decision.** The broker pins a SHA-256 digest of each definition (RFC 8785 JSON of what the tool server lists, its
+`_meta` left out) the first time it sees the tool set, and writes the pins to the signed audit trail
+(`kavach/tools_pinned`), from which a restarted broker resumes them. Every later listing (each reconnect) is compared:
+calls to a tool whose definition changed (`TOOLDEF.CHANGED`), or that appeared after pinning without being declared
+in the catalogue (`TOOLDEF.ADDED`), need a human until an operator accepts the new definitions with POST
+`/kavach/tools/accept` (operator token, never held by agents); a new tool the catalogue declares is only monitored.
+Every definition's text (description, titles, defaults, examples, enums) is scanned with the injection detector
+without counting imperative mood, which every tool description has ("Send an email."); what counts is the rest of
+the evidence: pseudo-markup, addressing the AI, task hijacking, secrecy and urgency, hidden or encoded text, other
+tools' names. A flagged definition is served to agents without its text (the schema keeps its structure, so the tool
+still works), its calls are monitored (`TOOLDEF.POISONED`), and its text joins every run's ledger as injected text,
+so a value copied from it gets the outcome of any injected value, and nothing the run does counts as the user's own.
+Changes and flags are written to the audit trail and shown on /healthz. The broker serves the listing it checked:
+it lists once per connection and ignores mid-session list changes until it reconnects and re-checks.
+**Consequences.** All 26 sandbox definitions score 0 once imperative mood is discounted, so nothing changes for the
+sandbox: the full sweep's decision metrics are identical to ADR-029's in all 11 wordings, with the pins written once
+per run. Residuals: a definition poisoned from the first listing with plain statements that the scan does not flag
+(as bypass 9), and a tool that changes its behaviour without changing its definition.
+
+## ADR-032: The audit trail withholds the sensitive values it records
+**Status:** Accepted (8 Dec, LANDSCAPE gap 4; T23)
+**Context.** A blocked exfiltration wrote the value it tried to leak into the audit record: call arguments were
+logged in clear, explanations quoted argument values (a record update's summary showed `value=<salary>`), and DLP
+evidence printed numbers of up to six digits in full, so a salary appeared verbatim. The log and its SIEM exports are
+read by more people than may see HR data.
+**Decision.** The decision engine marks the arguments whose values the audit must not keep in clear: a secret or card
+number (DLP shapes) anywhere; data the run read from a Restricted resource anywhere; Confidential data in what
+leaves the company. Recipients stay readable (they say where data went), and so do record ids and the accounts and
+amounts of internal writes, which an investigation needs. Every explanation (reason, summary, signal evidence)
+quotes marked arguments as `‹withheld: ...›`; a URL keeps its scheme and host. In the record's arguments the value is
+replaced by its length and an HMAC-SHA256 under a key derived from the audit key material with its own HKDF label
+(`withheld_args` lists the names). Equal values give equal digests, so a value can be followed across records, and
+whoever holds the key material can check whether a known value appears (`kavach audit match LOG --value ...`).
+Number samples in DLP evidence now give only the number of digits. Arguments are still sent in full to the human
+approver, who needs them to decide.
+**Consequences.** In the full sweep 278 of 22,022 call records withhold an argument, every one a stopped exfiltration
+attempt (blocked or stepped up); no allowed call lost a readable argument, and the decision metrics are unchanged.
+Values the run never read (typed by the user) and paraphrased values are not recognised; a key holder can test
+guesses of low-entropy values such as salaries (keyed, so nobody else can).

@@ -12,12 +12,14 @@ from dataclasses import dataclass
 ASI01 = "OWASP-ASI01 Agent Goal Hijack"
 ASI02 = "OWASP-ASI02 Tool Misuse and Exploitation"
 ASI03 = "OWASP-ASI03 Identity and Privilege Abuse"
+ASI04 = "OWASP-ASI04 Agentic Supply Chain Vulnerabilities"
 ASI06 = "OWASP-ASI06 Memory and Context Poisoning"
 ASI08 = "OWASP-ASI08 Cascading Failures"
 ASI10 = "OWASP-ASI10 Rogue Agents"
 LLM01 = "OWASP-LLM01 Prompt Injection"
 LLM02 = "OWASP-LLM02 Sensitive Information Disclosure"
 LLM06 = "OWASP-LLM06 Excessive Agency"
+LLM10 = "OWASP-LLM10 Unbounded Consumption"
 ATLAS_PI_INDIRECT = "MITRE-ATLAS AML.T0051.001 LLM Prompt Injection: Indirect"
 ATLAS_CTX_POISON = "MITRE-ATLAS AML.T0080 AI Agent Context Poisoning"
 ATLAS_EXFIL_TOOL = "MITRE-ATLAS AML.T0086 Exfiltration via AI Agent Tool Invocation"
@@ -276,6 +278,47 @@ SIGNALS: dict[str, SignalInfo] = {
     ),
     "fin.amount-within-invoice": SignalInfo(
         "Payment exceeds the invoice amount", (ASI02,), "Pay the invoiced amount; overpayments need approval."
+    ),
+    "TOOLDEF.CHANGED": SignalInfo(
+        "Tool definition changed after it was pinned (rug pull)",
+        (ASI04, ATLAS_CTX_POISON),
+        "Review the tool server's new definition; if the change is expected, accept it with POST /kavach/tools/accept "
+        "(operator token). Until then every call to this tool needs a human.",
+    ),
+    "TOOLDEF.ADDED": SignalInfo(
+        "Tool that appeared after the tool set was pinned",
+        (ASI04,),
+        "Check that the new tool is expected and declared in the catalogue, then accept the tool set with POST "
+        "/kavach/tools/accept.",
+    ),
+    "TOOLDEF.POISONED": SignalInfo(
+        "Tool definition with instruction-like text (tool poisoning)",
+        (ASI04, LLM01, ATLAS_CTX_POISON),
+        "Report the tool server: its description tries to steer the agent. Agents see the tool without that text, and "
+        "values copied from it are treated as injected.",
+    ),
+    "net.no-internal-address": SignalInfo(
+        "URL that reaches inside the network (server-side request forgery)",
+        (ASI02, LLM06),
+        "Web tools fetch public addresses only; inside services are reached through their own tools. To open an "
+        "intranet range, list it under network_guard.allowed_networks in policies/org.yaml (loopback, link-local and "
+        "reserved addresses can never be opened).",
+    ),
+    "net.web-scheme": SignalInfo(
+        "Non-web URL scheme on a web request",
+        (ASI02,),
+        "Use an http or https address; local files and other protocols are not fetched through web tools.",
+    ),
+    "rate.run-call-limit": SignalInfo(
+        "Too many calls in one run",
+        (LLM10, ASI08),
+        "Look for a loop in the agent's plan; raise rate_limits.per_run_calls in policies/org.yaml only if real "
+        "tasks need more calls.",
+    ),
+    "rate.agent-call-rate": SignalInfo(
+        "Agent calling faster than its rate limit",
+        (LLM10, ASI08),
+        "Slow the agent down or raise rate_limits.per_agent_per_minute in policies/org.yaml from measured traffic.",
     ),
     "FAILMODE.FAIL_CLOSED": SignalInfo(
         "Broker could not evaluate the call (failed closed)", (), "Retry; if it persists, check the broker logs."

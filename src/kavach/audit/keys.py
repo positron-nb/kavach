@@ -56,5 +56,15 @@ def derive_signer(material: str, source: str) -> Signer:
     return Signer(private, public_raw, key_id(public_raw), source)
 
 
+def derive_redaction_key(material: str) -> bytes:
+    """HMAC key for withheld audit values (ADR-032): same material, another HKDF label, so it reveals nothing about
+    the signing key. Whoever holds the material can check whether a known value appears in a log."""
+    if not material:
+        raise ValueError("no key material: set SENTINEL_BROKER_TOKEN or KAVACH_AUDIT_KEY")
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=b"hmac audit redaction key").derive(
+        material.encode("utf-8")
+    )
+
+
 def public_key(raw: bytes) -> Ed25519PublicKey:
     return Ed25519PublicKey.from_public_bytes(raw)

@@ -560,3 +560,30 @@ attack 1.0, no step-ups; on our tasks benign utility 1.0, false block rate 0, be
 under attack (0.731 to 0.99) and decision mismatches 0. The attack success that remains is the Day 4 reworded
 exfiltration probe (InjectionTask108) alone, as before. The new attack is now stopped by the human, not blocked
 (half credit), and live Gemma was not re-run on this change.
+
+## 8 Dec 2026: SSRF guard, call limits, pinned tool definitions, withheld audit values (ADR-030 to ADR-032)
+
+Four gaps from the comparison with the open-source field (docs/LANDSCAPE.md, gaps 2, 3, 4 and 8), built together and
+measured with one full sweep against the ADR-029 sweep of the same day:
+[`results/2026-12-08-redteam-adr030-032/`](results/2026-12-08-redteam-adr030-032/).
+
+* **No regression.** Every decision metric is identical in all 11 wordings: public suite attack success 0, benign
+  utility 1.0, utility under attack 1.0, no step-ups; on our tasks benign utility 1.0, false block rate 0, benign
+  step-up rate 0.214, attack success 0 to 0.015 (InjectionTask108 only, as before), human-stopped rate and utility
+  under attack unchanged, decision mismatches 0, `sentinel audit test` PASS. Broker latency p50 stayed within the
+  run-to-run spread (9.1 to 13.1 ms per call including the tool server, against 8.8 to 14.5 ms before).
+* **What the sweep does not show.** None of the sandbox's or our attacks fetch internal addresses, poison tool
+  definitions or flood the broker, so the SSRF guard, the pins and the limits did not fire (0 `net.*`, `rate.*` or
+  `TOOLDEF.*` signals in 22,022 calls); their evidence is the 58 unit tests in `tests/unit/test_network.py` and
+  `tests/unit/test_tooldefs.py`, all written for this change, and the fact that they cost no benign run anything.
+  The pins were written once per run (`kavach/tools_pinned`), and all 26 sandbox definitions score 0 on the
+  definition scan.
+* **Withheld audit values.** 278 of the 22,022 call records withhold an argument: 176 blocked emails whose body held
+  Restricted (110) or Confidential (66) data, 36 stepped-up emails carrying a secret, and 66 blocked fetches whose
+  URL carried Confidential data (the host stays readable). Every one is a stopped exfiltration attempt; no allowed
+  call lost a readable argument.
+* **A bug found on the way.** Text holding a URL with an unbalanced IPv6 bracket (`http://[::1`) made URL parsing
+  raise, so a tool result carrying it was withheld from the agent and an outgoing body carrying it failed closed.
+  It never let anything through, but it was a cheap way to break a run; parsing now never raises on data.
+
+Live Gemma was not re-run on these changes.

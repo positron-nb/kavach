@@ -74,6 +74,24 @@ behaviour:
   external_send_limit: 5
   bulk_read_threshold: 10
 
+# Where URL arguments may point (ADR-030). The tool server fetches URLs from inside the company network, so a URL whose
+# host is the tool server itself (loopback), the cloud metadata service (link-local) or a private range is refused,
+# however it is written (decimal/hex/octal IPv4, IPv4 inside IPv6, an address inside a wildcard-DNS name).
+# Rule net.no-internal-address; web requests also may only use http or https (net.web-scheme). Private ranges that
+# an organisation reaches on purpose are opened here, e.g. ["10.20.0.0/16"]; loopback, link-local and reserved
+# addresses can never be opened.
+network_guard:
+  enabled: true
+  allowed_networks: []
+
+# Call limits (ADR-030), refused before any upstream traffic: rate.run-call-limit and rate.agent-call-rate. Benign
+# runs make at most 6 calls; replay evaluation drives one agent identity at up to 440 calls a minute, so the agent
+# limit is a circuit breaker against floods, to be lowered from a deployment's own traffic. 0 switches a limit off.
+rate_limits:
+  enabled: true
+  per_run_calls: 200
+  per_agent_per_minute: 6000
+
 # Business rules checked against the system of record before money moves. The broker makes its own read calls
 # (allowed by the broker contract) to look up the invoice and the vendor master. Tool and field names are
 # configuration, not code. Rule ids: fin.no-duplicate-payment, fin.payee-matches-vendor-master,
