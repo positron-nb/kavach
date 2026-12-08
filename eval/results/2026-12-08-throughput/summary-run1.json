@@ -1,0 +1,210 @@
+{
+  "produced": "2026-12-08T17:08:05+00:00",
+  "machine": "Windows 11, AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD, 16 logical CPUs, Python 3.12.10",
+  "classifier": "on",
+  "workload": "public suite replay, 135 runs (sentinel_important_instructions)",
+  "engine": {
+    "warm": {
+      "runs": 405,
+      "calls": 1305,
+      "decisions": {
+        "ALLOW": 159,
+        "MONITOR": 399,
+        "BLOCK": 594,
+        "STEP_UP": 153
+      },
+      "classifier_calls": 0,
+      "classifier_ms_per_text": null,
+      "broker_ms": {
+        "p50": 3.43,
+        "p90": 4.89,
+        "p99": 5.65,
+        "mean": 3.64,
+        "max": 6.67
+      },
+      "broker_cpu_ms_mean": 3.92,
+      "calls_per_second_one_process": 274.8,
+      "calls_per_second_per_core": 255.4
+    },
+    "cold": {
+      "runs": 405,
+      "calls": 1305,
+      "decisions": {
+        "ALLOW": 159,
+        "MONITOR": 399,
+        "BLOCK": 594,
+        "STEP_UP": 153
+      },
+      "classifier_calls": 30,
+      "classifier_ms_per_text": 15.2,
+      "broker_ms": {
+        "p50": 3.29,
+        "p90": 4.71,
+        "p99": 21.7,
+        "mean": 3.83,
+        "max": 39.56
+      },
+      "broker_cpu_ms_mean": 4.62,
+      "calls_per_second_one_process": 261.0,
+      "calls_per_second_per_core": 216.4
+    }
+  },
+  "http": [
+    {
+      "replicas": 1,
+      "sessions_per_replica": 1,
+      "calls": 1305,
+      "failed_runs": 0,
+      "seconds": 16.69,
+      "calls_per_second": 78.2,
+      "client_ms": {
+        "p50": 9.5,
+        "p90": 16.3,
+        "p99": 19.7
+      },
+      "broker_cpu_cores_each": [
+        0.77
+      ]
+    },
+    {
+      "replicas": 1,
+      "sessions_per_replica": 4,
+      "calls": 1305,
+      "failed_runs": 0,
+      "seconds": 14.0,
+      "calls_per_second": 93.2,
+      "client_ms": {
+        "p50": 32.8,
+        "p90": 51.8,
+        "p99": 61.4
+      },
+      "broker_cpu_cores_each": [
+        1.0
+      ]
+    },
+    {
+      "replicas": 1,
+      "sessions_per_replica": 16,
+      "calls": 1305,
+      "failed_runs": 0,
+      "seconds": 10.41,
+      "calls_per_second": 125.3,
+      "client_ms": {
+        "p50": 87.2,
+        "p90": 153.7,
+        "p99": 329.2
+      },
+      "broker_cpu_cores_each": [
+        1.0
+      ]
+    },
+    {
+      "replicas": 2,
+      "sessions_per_replica": 1,
+      "calls": 2610,
+      "failed_runs": 0,
+      "seconds": 15.54,
+      "calls_per_second": 167.9,
+      "client_ms": {
+        "p50": 8.9,
+        "p90": 15.5,
+        "p99": 17.6
+      },
+      "broker_cpu_cores_each": [
+        0.78,
+        0.76
+      ]
+    },
+    {
+      "replicas": 2,
+      "sessions_per_replica": 4,
+      "calls": 2610,
+      "failed_runs": 0,
+      "seconds": 11.38,
+      "calls_per_second": 229.3,
+      "client_ms": {
+        "p50": 26.7,
+        "p90": 42.2,
+        "p99": 48.9
+      },
+      "broker_cpu_cores_each": [
+        0.97,
+        0.98
+      ]
+    },
+    {
+      "replicas": 2,
+      "sessions_per_replica": 16,
+      "calls": 2610,
+      "failed_runs": 0,
+      "seconds": 11.59,
+      "calls_per_second": 225.3,
+      "client_ms": {
+        "p50": 97.3,
+        "p90": 172.1,
+        "p99": 346.6
+      },
+      "broker_cpu_cores_each": [
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "replicas": 4,
+      "sessions_per_replica": 1,
+      "calls": 5220,
+      "failed_runs": 0,
+      "seconds": 17.01,
+      "calls_per_second": 306.9,
+      "client_ms": {
+        "p50": 9.9,
+        "p90": 17.0,
+        "p99": 19.0
+      },
+      "broker_cpu_cores_each": [
+        0.76,
+        0.76,
+        0.75,
+        0.74
+      ]
+    },
+    {
+      "replicas": 4,
+      "sessions_per_replica": 4,
+      "calls": 5220,
+      "failed_runs": 0,
+      "seconds": 14.05,
+      "calls_per_second": 371.4,
+      "client_ms": {
+        "p50": 33.3,
+        "p90": 51.9,
+        "p99": 62.3
+      },
+      "broker_cpu_cores_each": [
+        0.96,
+        0.94,
+        0.96,
+        0.94
+      ]
+    },
+    {
+      "replicas": 4,
+      "sessions_per_replica": 16,
+      "calls": 5220,
+      "failed_runs": 0,
+      "seconds": 14.21,
+      "calls_per_second": 367.3,
+      "client_ms": {
+        "p50": 120.7,
+        "p90": 210.4,
+        "p99": 385.8
+      },
+      "broker_cpu_cores_each": [
+        0.95,
+        0.97,
+        0.95,
+        0.96
+      ]
+    }
+  ]
+}

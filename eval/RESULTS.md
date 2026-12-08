@@ -587,3 +587,76 @@ measured with one full sweep against the ADR-029 sweep of the same day:
   It never let anything through, but it was a cheap way to break a run; parsing now never raises on data.
 
 Live Gemma was not re-run on these changes.
+
+## 8 Dec 2026: throughput, how many calls a broker handles (LANDSCAPE gap 5)
+
+`scripts/throughput.py` drives the public suite's 135 replay runs through the real broker: the 15 benign tasks, and
+every task crossed with every injection task under `sentinel_important_instructions`, 435 calls per pass. Tool results
+come from the sandbox's own tool functions, run in-process on each run's own environment, so nothing contacts a
+sandbox runner, its admin interface or the approver; step-ups are answered at once by a local stub that denies them
+(approval is a human's time, not the broker's). Machine: AMD Ryzen 9 270, 8 cores (16 logical CPUs), Windows 11,
+Python 3.12.10, classifier on. Artefacts: [`results/2026-12-08-throughput/`](results/2026-12-08-throughput/)
+(`summary.json` is the run below; `summary-run1.json` is the same benchmark 8 minutes earlier, before the tool
+functions' CPU was split out, shown in brackets).
+
+**Engine: the broker's own work.** Each call goes through `Broker.call_tool` (identity, policy, provenance, DLP,
+behaviour rules, decision, response inspection, signed audit append), and the time spent in the tool functions is
+taken out. Three passes after an uncounted warm-up, 1,305 calls per row, the same decisions in every pass (159 ALLOW,
+399 MONITOR, 594 BLOCK, 153 STEP_UP):
+
+| classifier cache | texts the classifier scored | broker ms p50 | p90 | p99 | CPU ms per call | calls/s per core |
+|---|---|---|---|---|---|---|
+| warm (every text seen before) | 0 | 3.23 | 4.61 | 5.70 | 3.71 | **269** (255) |
+| cold (cache emptied before each pass) | 30, 14.6 ms each | 3.26 | 4.76 | 21.1 | 4.54 | **220** (216) |
+
+The classifier only scores prose the heuristics have not already flagged, so here it scores 10 distinct texts a pass;
+a text costs one scoring (about 15 ms on this machine) the first time it is seen and comes from the cache afterwards.
+Traffic with more new prose sits between the two rows, plus about 15 ms for each new text. This whole-call figure is
+higher than the Day 4 stage breakdown (2.4 ms p50, from `timings_ms`), whose clock stops before the record is
+signed and appended to the audit log and which predates ADR-028 to ADR-032; this one is the figure for capacity.
+
+**HTTP: broker processes under concurrent load.** K copies of the broker app, each in its own process serving MCP over
+streamable HTTP, each driven by its own client process with N concurrent sessions (one per run, as the sandbox runner
+opens them), three times through the 135 runs after one uncounted pass. Client latency includes both MCP hops and the
+tool function.
+
+| broker processes | sessions each | calls/s | client ms p50 | p99 | CPU ms per call in the broker process | of it, tool functions | failed runs |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 | 97 (78) | 7.5 | 16 (20) | 8.1 | 0.11 | 0 |
+| 1 | 4 | 128 (93) | 23.6 | 46 (61) | 7.7 | 0.18 | 0 |
+| 1 | 16 | 128 (125) | 84.9 | 316 (329) | 7.8 | 0.28 | 0 |
+| 2 | 1 | 128 (168) | 12.9 | 26 (18) | 12.1 | 0.34 | 0 |
+| 2 | 4 | 219 (229) | 27.6 | 53 (49) | 8.9 | 0.19 | 0 |
+| 2 | 16 | 212 (225) | 103.2 | 347 (347) | 9.2 | 0.29 | 0 |
+| 4 | 1 | 312 (307) | 9.7 | 19 (19) | 9.4 | 0.16 | 0 |
+| 4 | 4 | **380** (371) | 32.3 | 61 (62) | 9.9 | 0.21 | 0 |
+| 4 | 16 | 375 (367) | 117.2 | 345 (386) | 10.2 | 0.31 | 0 |
+
+* **One broker process tops out at about one core**: 95 to 130 calls a second end to end. The broker's own work runs
+  on one Python thread (only the ONNX classifier uses more). Of the 7.7 to 10 ms of CPU per call in that process, the
+  tool functions take 0.1 to 0.3 ms and the broker's checks 3.7 to 4.5 ms (the engine rows); the remaining 4 to 5 ms
+  is the MCP SDK's HTTP transport (JSON-RPC, validation, session handling). The transport costs about as much as the
+  security checks.
+* **More processes add capacity almost in proportion**: 4 processes served 307 to 380 calls a second, 3.0 to 4.0
+  times one process, with no failed run. They share nothing but the machine, which is how the broker scales out
+  (sticky routing by run id). CPU per call rose from about 8 to about 10 ms at 4 processes because the 4 client
+  processes run on the same 8 physical cores.
+* **Past one core, more sessions only queue**: 16 sessions per process gave no more throughput than 4, and client p99
+  rose from 46 to 61 ms to 316 to 386 ms. Capacity comes from adding a process per roughly 100 calls a second, not
+  from more sessions per process.
+* **Against the sandbox's load**: the replay agent peaks at 57 calls a second for one agent identity (ADR-030). One
+  process serves that with single-digit p50 milliseconds.
+
+What this does not show:
+
+* Clients and brokers share one 8-core laptop on Windows, with no network between them. Between the two identical
+  runs the single-process and two-process rows moved by up to 30 % (78 against 97 calls a second at one session; 168
+  against 128 with two processes at one session each): read the rows as ranges.
+* The workload is the public suite's 135 runs repeated, so most text was seen before. The HTTP rows are warm; the
+  engine's cold row gives the first-sight cost.
+* Audit records are flushed to the operating system on every call but not fsynced, as in production; an fsync per
+  record would add disk latency that is not measured here.
+* Each replica keeps its own ledgers and trust scores in memory. A real scale-out needs trust in a shared store
+  (docs/ARCHITECTURE.md); that is not built, and the round trip it adds per call is not measured.
+* No OpenTelemetry export yet, the other half of LANDSCAPE gap 5: every audit record carries `timings_ms`, but
+  nothing emits OTLP spans.

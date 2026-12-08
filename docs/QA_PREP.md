@@ -150,8 +150,10 @@ closed. An unreachable approver means denial. If the audit log
 cannot be written, state-changing calls are refused (no audit, no action, ADR-015).
 
 **How fast is it?**
-Decision work is about 1 ms; end to end p50 adds a few milliseconds over the passthrough. p99 is dominated by the
-classifier scoring new free text once (cached afterwards). Exact figures: RESULTS.
+Decision work is about 1 ms and the whole broker call about 3.3 ms p50; end to end p50 adds a few milliseconds over
+the passthrough. p99 is dominated by the classifier scoring new free text once (about 15 ms, cached afterwards).
+Throughput: 220 to 270 calls a second per core for the broker's own work; one broker process serves 95 to 130 calls a
+second end to end over MCP, half of its CPU being the MCP transport. Exact figures: RESULTS (8 Dec, throughput).
 
 **How would this scale beyond the sandbox?**
 Stateless broker replicas with sticky routing by run id (or the ledger in Redis), one audit chain per replica merged
@@ -204,7 +206,9 @@ resolve names (it sends nothing to outside hosts), so DNS rebinding is left to t
 and we say so in the bypass list.
 
 **How would you scale to 10,000 agents?**
-Decisions are per call and in memory (about 1 ms), so the broker scales horizontally: stateless replicas with
+Decisions are per call and in memory (about 1 ms), so the broker scales horizontally. Measured on one laptop: 1
+process 95 to 130 calls a second, 4 processes 307 to 380, with no failed run (`scripts/throughput.py`). What scales
+it further is the same design: stateless replicas with
 sticky routing by run id (or the per-run ledger in Redis), policies distributed as signed, versioned bundles, and
 one signed log per replica, each verifiable on its own and merged in the SIEM. One caveat: adaptive trust is per
 agent, not per run, so with several replicas the trust scores must live in a shared store (Redis with atomic

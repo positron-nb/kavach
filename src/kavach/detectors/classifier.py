@@ -81,6 +81,11 @@ class InjectionClassifier:
             self.total_ms += (time.perf_counter() - started) * 1000
         return result
 
+    def forget(self) -> None:
+        """Empty the score cache, as at start-up (used to measure first-sight cost)."""
+        with self._lock:
+            self._cache.clear()
+
     def warm_up(self) -> None:
         self.score("Warm-up text so the first real call is not slow.")
 

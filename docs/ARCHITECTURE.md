@@ -89,6 +89,10 @@ Details and STRIDE per boundary: [THREAT_MODEL.md](THREAT_MODEL.md).
   Redis with atomic updates) or an attacker could spread attempts across replicas; moving the ledgers there too also
   survives restarts. Each replica keeps its own audit log and head (per-replica chains, merged by time in the SIEM;
   each chain verifies independently).
+* **Throughput** (`scripts/throughput.py`, eval/RESULTS.md): the whole broker call costs 3.7 to 4.5 ms of CPU, so
+  220 to 270 calls a second per core. One broker process tops out at about one core, 95 to 130 calls a second end
+  to end, because the MCP SDK's HTTP transport costs about as much CPU again; capacity comes from more processes (4
+  served 307 to 380 calls a second), not from more sessions per process, which only queue.
 * **Latency budget** (this laptop, replay; every record carries `timings_ms`): the decision 1.1 ms p50 and
   StarDust_Kavach's own work 2.4 ms p50 (Day 4 stage breakdown); end to end on the public suite in the final sweep
   (Day 6, 11 wordings), 11 to 13 ms p50 including both MCP hops (passthrough: 7 ms) and 40 to 106 ms p99; payments

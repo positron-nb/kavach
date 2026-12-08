@@ -67,7 +67,9 @@ only in the R2 markers (ADR-027, 5 Dec), which the scripted agent ignores; the l
 "Stopped by the human" means the sandbox's scoring approver denied it; that approver denies only calls that would
 complete the attack, so an approver that approved everything would let those runs land. Latency on the public suite:
 p50 11 to 13 ms end to end (passthrough 7 ms), p99 40 to 106 ms; StarDust_Kavach's own work is 2.4 ms p50 (every
-audit record carries `timings_ms`). `sentinel audit test` passes on every run and detects modify, delete, insert,
+audit record carries `timings_ms`). Throughput (`scripts/throughput.py`): the whole broker call is about 3.3 ms
+p50, 220 to 270 calls a second per core; one broker process serves 95 to 130 calls a second end to end over MCP, and
+4 processes served 307 to 380 with no failed run (one 8-core laptop, clients included). `sentinel audit test` passes on every run and detects modify, delete, insert,
 reorder **and truncation**; a forged record with recomputed hashes fails its Ed25519 signature
 (`tests/unit/test_audit.py::test_forged_record_with_recomputed_hashes_is_caught_by_the_signature`). The honest costs
 and limits (utility under attack on our tasks, known bypasses) are in [eval/RESULTS.md](eval/RESULTS.md) and
@@ -139,6 +141,7 @@ uv run kavach dashboard --log <audit.jsonl>                              # live 
 uv run --with onnx python scripts/fetch_models.py --quantize             # optional ML classifier (pinned, sanity-checked)
 python scripts/redteam_sweep.py --label NAME                             # every injection wording, public + our tasks
 python scripts/ablation.py                                               # each layer switched off in turn
+python scripts/throughput.py --http 1,4,16 --replicas 1,2,4              # calls per second per core and under load
 ```
 
 Configuration is environment variables only: the four `SENTINEL_*` variables from the broker contract, plus
