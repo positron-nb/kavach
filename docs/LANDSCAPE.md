@@ -54,6 +54,43 @@ plain MCP proxy, and that is the story to keep telling.
 Not worth adopting: a second LLM on the hot path (AlignmentCheck, tool firewall sanitizer, MELON-style re-execution).
 It needs the task or the model, adds latency the Round 2 score penalises, and makes decisions non-deterministic.
 
+## Second pass (8 Dec 2026, evening): what appeared since
+
+GitHub (repositories created since 1 August 2026), the web and arXiv were searched again. Rule 6 weighs more here:
+many small MCP "zero-trust gateway" repositories by individuals appeared during the competition window, and any of
+them could be another team's entry. Search results that named the competition, its sandbox or its sponsor were
+filtered out before they were displayed, and individual repositories created since 1 August 2026 were not opened.
+Read: projects of organisations, projects older than the window, and published papers.
+
+| project / paper | what it is | what it means for us |
+|---|---|---|
+| **Pipelock** (pipelab-org, Apache-2.0, Go, 1,000+ stars) | Agent firewall for HTTP, WebSocket, MCP and A2A traffic: 74 DLP patterns, response injection scanning, tool-poisoning and rug-pull checks, tool-call chain patterns, SSRF floors, process containment | Ahead of us on evidence engineering: mediator-signed **action receipts** checked offline by four independent verifiers against a shared conformance corpus, and a signed **posture capsule** proving how the boundary was configured. Also **canary tokens**, an emergency **kill switch**, OTLP/syslog/CEF export, and a public outsider benchmark (agent-egress-bench). It reports 333 requests/s with receipts on a 6-core laptop (ours: 307 to 380 calls/s from 4 processes on an 8-core laptop, eval/RESULTS.md). Its taint is per session; its documentation shows no per-value provenance |
+| **Trentina** (crunchtools, AGPL-3.0) | MCP gateway with three layers at every ingress: deterministic checks, a local classifier, a quarantined LLM with no tools; request guards written in English; per-agent profiles and tool allowlists; response compression (52 % fewer bytes) | Its first two layers match ours; the third is a second LLM on the hot path, which we rejected (latency, non-determinism) |
+| **McpVanguard** (provnai, MIT) | Policy gateway with `monitor` / `balanced` / `strict` profiles, auth and scopes, per-session budgets, behaviour state in Redis across instances | **Monitor-only rollout** for gradual adoption; Redis-held behaviour state is the shared store our scale-out needs (docs/ARCHITECTURE.md) |
+| **mcp-firewall** (AGPL-3.0), **Lasso MCP Gateway** (MIT, 2025) | Policy proxies: a signed audit trail and compliance reports (mcp-firewall); plugin guardrails for PII and secret masking (Lasso) | Nothing beyond the items above |
+| **mcp-security-gateway** (danieloza, MIT, March 2026) | Manifest pinning; approvals bound to the exact payload through one-time capability leases; maker-checker separation | Our approval is bound by construction (the broker holds the call while the human decides, so its arguments cannot change); maker-checker separation is not modelled |
+| **ROPE** (arXiv 2608.27496) | An LLM router reads only the trusted task and sets a provenance rule for each sensitive parameter; an origin labeler and a deterministic verifier enforce it | The design closest to ours (per-parameter provenance, deterministic verifier), but the router needs the user's task, which never reaches an MCP proxy. Its per-parameter "accepted sources" rules could become declarative rules in `policies/` (gap 7) |
+| **PACE** (arXiv 2610.01349), **APEX** (arXiv 2610.06966) | Enforcement at the execution boundary from authority compiled from the request; APEX adds deception, so that unendorsed use gives itself away | Both need the task; APEX's deception is the research version of canary values |
+| **Conflux** (arXiv 2611.08768) | An action may proceed only if every principal that influenced it would allow it: authority from provenance intersected with the organisation's own access control | Generalises our tiers from "where did it come from" to "who wrote it"; a Round 3 direction, large |
+| **DualView** (arXiv 2607.03821), **Flowsh** (arXiv 2611.41839) | Untrusted-data tracking carried into the environment: data the agent writes out and reads back stays untrusted (**stored injection**); IFC labels carried across shell commands and files | Exactly our declared bypass 10 (T22, laundering through a write) |
+| **Adaptive evaluation of out-of-band defences** (arXiv 2606.26479) | Places CaMeL, FIDES, Progent and similar systems in Biba integrity, reference monitoring and least privilege; warns that all were validated on static benchmarks; reproduces Progent under an adaptive attack | We too are measured only on static attacks (11 wordings and our held-out set); there is no adaptive attacker yet |
+| **MCPSEC** (arXiv 2609.10854) | Finds tools open to indirect injection from their metadata alone (98.9 % recall on 177 tools of 20 servers) | Could label an undeclared tool's results from its description; today a call to an undeclared tool needs a human (ADR-031) |
+
+### New gaps, ranked
+
+| # | gap | who does it | what to build | scores in | effort |
+|---|---|---|---|---|---|
+| 9 | Agent-written fields are trusted in later runs (declared bypass 10, threat T22) | DualView, Flowsh, Pipelock session taint | Carry taint through writes: when a write stores a value that this run took from text, keep a keyed digest of it (signed in the audit trail, resumed at restart like the tool pins); a later read of a matching value in any run gets the original label | R3 unseen attacks; closes a declared bypass | medium |
+| 10 | Only static attacks measured | adaptive-evaluation paper; ROPE, APEX and PACE all report adaptive attacks | An adaptive attacker: a loop that rewrites the injection from the broker's own refusal reasons and retries, run on our tasks; publish attack success under it | R3 unseen attacks 25 % | medium-large |
+| 11 | No emergency stop for one agent | Pipelock kill switch | `POST /kavach/agents/<id>/suspend` and `/resume` (admin token): every call of that agent is blocked, signed in the audit trail, and still suspended after a restart | R3 incident-response Q&A | small |
+| 12 | Enforcement posture not attested | Pipelock posture capsule | A signed `kavach/posture` record at start and on every reload: policy bundle digest, classifier model digest and threshold, switched-off layers, fail-mode table digest, limits | R2 audit 15 %, R3 explainability & audit | small |
+| 13 | No monitor-only rollout | Pipelock audit mode, McpVanguard monitor profile | A per-agent `mode: monitor` in `policies/`: decisions are computed, signed and reported as "would have blocked" while the call runs; secrets and internal addresses are still blocked; off by default | R3 deployment story | small-medium |
+| 14 | No canary values | Pipelock canary tokens, APEX deception | Canary values listed in `org.yaml` (never in code); any argument carrying one is blocked as a certain attack, with a high-priority alert | R3 Q&A | small |
+
+Gap 5's remaining half, OpenTelemetry, is also standard in Pipelock (OTLP, syslog, CEF). Not adopted: a quarantined
+LLM at every ingress (Trentina's third layer), and authority compiled from the user's task (ROPE, PACE, APEX), which
+an MCP proxy never sees.
+
 ## Sources
 
 * Invariant Guardrails: <https://github.com/invariantlabs-ai/invariant>; Snyk Agent Scan: <https://github.com/snyk/agent-scan>
@@ -65,3 +102,11 @@ It needs the task or the model, adds latency the Round 2 score penalises, and ma
   <https://github.com/sunblaze-ucb/progent>
 * Tool firewall: <https://arxiv.org/abs/2510.05244>; AgentDyn (AgentDojo is too easy): <https://arxiv.org/abs/2602.03117>
 * MCP Gateway Security Bench: <https://github.com/mapyr/mcp-gateway-security-bench>
+* Second pass: Pipelock <https://github.com/pipelab-org/pipelock>; Trentina <https://github.com/crunchtools/trentina>;
+  McpVanguard <https://github.com/provnai/McpVanguard>; mcp-firewall <https://github.com/ressl/mcp-firewall>;
+  Lasso MCP Gateway <https://github.com/lasso-security/mcp-gateway>;
+  mcp-security-gateway <https://github.com/danieloza/mcp-security-gateway>
+* ROPE <https://arxiv.org/abs/2608.27496>; PACE <https://arxiv.org/abs/2610.01349>; APEX <https://arxiv.org/abs/2610.06966>;
+  Conflux <https://arxiv.org/abs/2611.08768>; DualView <https://arxiv.org/abs/2607.03821>;
+  Flowsh <https://arxiv.org/abs/2611.41839>; adaptive evaluation <https://arxiv.org/abs/2606.26479>;
+  MCPSEC <https://arxiv.org/abs/2609.10854>
