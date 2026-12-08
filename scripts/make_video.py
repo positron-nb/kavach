@@ -2,7 +2,6 @@
 
     python scripts/make_video.py                           # silent video + teleprompter (.video/record_voiceover.html)
     python scripts/make_video.py --mux <saved recording>   # your voice under it: .video/StarDust_Kavach_Round1_Demo.mp4
-                                                           # (recorded with the face camera: your face in a corner)
     python scripts/make_video.py --voice-over kokoro       # or a synthetic voice (kokoro: af_heart; windows: Heera)
 
 Inputs: `.video/capture/` holds a real session recorded beforehand in a fresh clone at the submission tag (the
@@ -498,21 +497,9 @@ def mux(voice: Path) -> int:
         "adeclip", "highpass=f=80", "afftdn=nr=10:nf=-44:tn=1", "loudnorm=I=-16:TP=-1.5:LRA=11", "aresample=48000", "apad",
     ) if f)  # fmt: skip
     final = VIDEO / "StarDust_Kavach_Round1_Demo.mp4"
-    probe = subprocess.run([ffmpeg_tool("ffprobe"), "-v", "error", "-select_streams", "v", "-show_entries",
-                            "stream=codec_type", "-of", "csv=p=0", str(voice)], capture_output=True, text=True)  # fmt: skip
-    if "video" in probe.stdout:  # recorded with the face camera: picture in picture, bottom right above the captions
-        face = (f"[1:v]trim=start={offset:.3f},setpts=PTS-STARTPTS,fps={FPS},scale=400:-2,"
-                "pad=iw+8:ih+8:4:4:color=0xF5C542[face];"
-                "[0:v][face]overlay=W-w-40:H-h-110:eof_action=pass:shortest=0[v];"
-                f"[1:a]{filters}[a]")  # fmt: skip
-        cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-i", str(silent), "-i", str(voice),
-               "-filter_complex", face, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast",
-               "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest",
-               "-movflags", "+faststart", str(final)]  # fmt: skip
-    else:
-        cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-i", str(silent), "-i", str(voice), "-map", "0:v:0",
-               "-map", "1:a:0", "-af", filters, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
-               "-movflags", "+faststart", str(final)]  # fmt: skip
+    cmd = [ffmpeg_tool("ffmpeg"), "-y", "-v", "error", "-i", str(silent), "-i", str(voice), "-map", "0:v:0",
+           "-map", "1:a:0", "-af", filters, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
+           "-movflags", "+faststart", str(final)]  # fmt: skip
     subprocess.run(cmd, check=True)
     drive = VIDEO / "StarDust_Kavach_Round1_Demo_drive.mp4"  # under the Drive connector's ~7 MB upload limit
     # speech only, so mono 64 kbps audio is plenty

@@ -47,11 +47,9 @@
 <main>
   <section class="stage">
     <video id="v" src="VIDEO_FILE" playsinline preload="auto"></video>
-    <video id="me" muted playsinline autoplay style="position:absolute;top:12px;right:12px;width:240px;border-radius:12px;border:3px solid #f5c542;display:none;z-index:5;transform:scaleX(-1)"></video>
     <div class="sub" id="sub"><div class="meta"><span id="subTitle">Subtitles</span><span id="subPace"></span></div><div class="line wait" id="subLine">Press Practice to rehearse. Each word lights up at the moment to say it.</div></div>
     <div class="bar">
       <button id="practice" class="primary">▶ Practice</button>
-      <label class="status" title="Also record your face; it is shown in a corner of the final video"><input type="checkbox" id="cam" checked> Face camera</label>
       <button id="mic">Allow microphone</button>
       <div class="meter" title="Microphone level"><i id="lvl"></i></div>
       <button id="rec" class="rec" disabled>● Record</button>
@@ -140,16 +138,7 @@ v.addEventListener("pause", () => setPractice(false));
 let stream, recorder, chunks = [], recStart = 0, offsetMs = 0, blob;
 document.getElementById("mic").onclick = async () => {
   try {
-    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    const wantCam = document.getElementById("cam").checked;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio, video: wantCam ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false });
-    } catch (e) {
-      if (!wantCam) throw e;
-      stream = await navigator.mediaDevices.getUserMedia({ audio });  // no camera: voice only
-    }
-    const me = document.getElementById("me");
-    if (stream.getVideoTracks().length) { me.srcObject = stream; me.style.display = "block"; }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (e) { st.textContent = "Microphone blocked: allow it in the address bar and try again."; return; }
   const ctx = new AudioContext(), an = ctx.createAnalyser();
   ctx.createMediaStreamSource(stream).connect(an);
@@ -165,10 +154,7 @@ document.getElementById("rec").onclick = async () => {
   c.classList.add("on");
   for (const n of [3, 2, 1]) { c.textContent = n; await new Promise((r) => setTimeout(r, 900)); }
   c.classList.remove("on");
-  const kinds = stream.getVideoTracks().length
-    ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
-    : ["audio/webm;codecs=opus"];
-  recorder = new MediaRecorder(stream, { mimeType: kinds.find((k) => MediaRecorder.isTypeSupported(k)) || "", videoBitsPerSecond: 2500000 });
+  recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "" });
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   recorder.onstop = () => {
     blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
