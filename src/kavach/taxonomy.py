@@ -279,6 +279,12 @@ SIGNALS: dict[str, SignalInfo] = {
     "fin.amount-within-invoice": SignalInfo(
         "Payment exceeds the invoice amount", (ASI02,), "Pay the invoiced amount; overpayments need approval."
     ),
+    "AGENT.SUSPENDED": SignalInfo(
+        "Agent suspended by an operator (emergency stop)",
+        (ASI10,),
+        "An operator stopped this agent with POST /kavach/agents/<id>/suspend. Investigate the agent, then lift the "
+        "stop with POST /kavach/agents/<id>/resume (operator token).",
+    ),
     "TOOLDEF.CHANGED": SignalInfo(
         "Tool definition changed after it was pinned (rug pull)",
         (ASI04, ATLAS_CTX_POISON),

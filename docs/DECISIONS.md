@@ -517,3 +517,22 @@ approver, who needs them to decide.
 attempt (blocked or stepped up); no allowed call lost a readable argument, and the decision metrics are unchanged.
 Values the run never read (typed by the user) and paraphrased values are not recognised; a key holder can test
 guesses of low-entropy values such as salaries (keyed, so nobody else can).
+
+## ADR-033: An operator can stop one agent at once, and the enforcement posture is signed
+**Status:** Accepted (8 Dec, LANDSCAPE gaps 11 and 12)
+**Context.** Incident response had no immediate stop: to halt a compromised agent an operator had to edit a policy
+file and wait for the hot reload. And the audit trail recorded each decision's policy version, but not the rest of
+what decides: whether the classifier ran, which layers were switched off, the fail-mode table, the limits, the
+pinned tool set. A reviewer could not confirm the broker ran as configured.
+**Decision.** `POST /kavach/agents/<id>/suspend` and `/resume` (operator token, `KAVACH_ADMIN_TOKEN`; agents never
+hold it) stop and restart one catalogue agent. A suspended agent's every call is blocked before any upstream traffic
+(`AGENT.SUSPENDED`, OWASP ASI10) with the operator's reason; the stop is a signed audit record and is resumed from
+the log after a restart. At start, after every policy reload and after every suspension change the broker writes a
+signed `kavach/posture` record: policy bundle digest and engine, catalogue version, classifier (model, pinned
+upstream revision, file size, threshold), heuristics, switched-off layers, fail-mode table digest, rate limits,
+network guard, pinned tool set digest, suspended agents and audit key id, with one digest over all of it (also in
+`/healthz`).
+**Consequences.** One request stops an agent everywhere that broker serves it, and a restart does not lift it. The
+classifier is identified by revision and size rather than a digest of its 540 MB file, which would slow every start.
+Several replicas each need the request (no shared store yet, as for trust scores).
+

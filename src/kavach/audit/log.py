@@ -34,6 +34,9 @@ REQUIRED = ("seq", "ts", "run_id", "agent", "tool", "decision", "reason")
 
 
 PINS_RECORD = "kavach/tools_pinned"  # system record holding the pinned tool definitions (kavach.tooldefs)
+SUSPEND_RECORD = "kavach/agent_suspended"  # an operator's emergency stop for one agent (ADR-033)
+RESUME_RECORD = "kavach/agent_resumed"
+POSTURE_RECORD = "kavach/posture"  # the enforcement settings in force, signed (ADR-033)
 EARLIER_RUNS = 100_000  # run ids remembered from a resumed log, so a returning run is recognised
 
 
@@ -65,6 +68,7 @@ class AuditLog:
         self.problem: str = ""
         self.previous_runs: list[str] = []  # run ids in the resumed log, oldest first (at most EARLIER_RUNS)
         self.tool_pins: dict[str, str] = {}  # the latest pinned tool definitions in the resumed log (ADR-031)
+        self.suspended: dict[str, str] = {}  # agents an operator suspended and did not resume, with the reason
         path.parent.mkdir(parents=True, exist_ok=True)
         self._resume()
         self._fh = path.open("a", encoding="utf-8", newline="\n")
@@ -76,6 +80,7 @@ class AuditLog:
         hashes: list[str] = []
         runs: dict[str, None] = {}  # insertion-ordered set: the most recently seen run ends up last
         pins: dict[str, str] = {}
+        suspended: dict[str, str] = {}
         prev = GENESIS
         try:
             with self.path.open(encoding="utf-8") as fh:
@@ -97,6 +102,10 @@ class AuditLog:
                         runs[run_id] = None
                     if record.get("tool") == PINS_RECORD and isinstance(record.get("tool_digests"), dict):
                         pins = {str(k): str(v) for k, v in record["tool_digests"].items()}
+                    if record.get("tool") == SUSPEND_RECORD and record.get("target_agent"):
+                        suspended[str(record["target_agent"])] = str(record.get("suspend_reason", ""))
+                    if record.get("tool") == RESUME_RECORD:
+                        suspended.pop(str(record.get("target_agent", "")), None)
         except (ValueError, json.JSONDecodeError) as e:
             stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             quarantine = self.path.with_name(f"{self.path.stem}.broken-{stamp}{self.path.suffix}")
@@ -111,6 +120,7 @@ class AuditLog:
         self._seq, self._prev, self.resumed_from = len(hashes), prev, len(hashes)
         self.previous_runs = list(runs)[-EARLIER_RUNS:]
         self.tool_pins = pins
+        self.suspended = suspended
 
     def append(self, fields: dict) -> dict:
         """Add one record. `fields` must not contain integrity fields; required fields get safe defaults."""

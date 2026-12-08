@@ -86,6 +86,10 @@ user's task would need the task text, which never reaches an MCP proxy).
   trail) and scanned for injected text on every listing. A changed or undeclared new tool needs a human until an
   operator accepts it (rug pull); a poisoned description is served without its text, and values copied from it
   count as injected (ADR-031).
+* **Emergency stop and signed posture**: `POST /kavach/agents/<id>/suspend` (operator token) blocks every call of
+  one agent at once and survives a restart; the enforcement settings in force (policy, classifier, switched-off
+  layers, fail modes, limits, pinned tools, suspended agents) are signed into the audit trail at start and on every
+  change (ADR-033).
 * **L1 Normalise**: NFKC, invisible and bidirectional characters removed, homoglyphs folded, one layer of base64 or
   percent-encoding decoded.
 * **L2 Policy**: per-agent least privilege written in YAML ([`policies/`](policies/)), compiled to **Cedar** and

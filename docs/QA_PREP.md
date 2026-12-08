@@ -155,6 +155,11 @@ the passthrough. p99 is dominated by the classifier scoring new free text once (
 Throughput: 220 to 270 calls a second per core for the broker's own work; one broker process serves 95 to 130 calls a
 second end to end over MCP, half of its CPU being the MCP transport. Exact figures: RESULTS (8 Dec, throughput).
 
+**An agent is compromised right now. What do you do?**
+`POST /kavach/agents/<id>/suspend` with the operator token: every call of that agent is blocked at once, with the
+reason, signed in the audit trail, and still in force after a restart. `/resume` lifts it. Every change also writes a
+signed posture record, so the investigation can show exactly what was enforced when (ADR-033).
+
 **How would this scale beyond the sandbox?**
 Stateless broker replicas with sticky routing by run id (or the ledger in Redis), one audit chain per replica merged
 in the SIEM (each verifies independently), policies distributed as signed bundles. See docs/ARCHITECTURE.md.

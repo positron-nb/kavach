@@ -34,8 +34,9 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from kavach import __version__
+from kavach.audit.jcs import canonicalize
 from kavach.audit.keys import derive_redaction_key, derive_signer
-from kavach.audit.log import PINS_RECORD, AuditLog
+from kavach.audit.log import PINS_RECORD, POSTURE_RECORD, RESUME_RECORD, SUSPEND_RECORD, AuditLog
 from kavach.audit.redact import withhold
 from kavach.broker.approver import Approver
 from kavach.broker.upstream import Upstream, UpstreamUnavailable
@@ -97,6 +98,7 @@ class Broker:
             key_material or "kavach-unkeyed-development-log", key_source if key_material else "none"
         )
         self.audit = AuditLog(settings.audit_log, self.signer)
+        self.suspended: dict[str, str] = dict(self.audit.suspended)  # operator emergency stops survive a restart
         self.redaction_key = derive_redaction_key(key_material or "kavach-unkeyed-development-log")  # ADR-032
         self.policy = PolicyStore(settings.policy_dir, on_reload=self._policy_reloaded)
         self.fail_modes = FailModes.load(Path(settings.extra.get("fail_modes", "config/fail_modes.yaml")))
@@ -130,6 +132,8 @@ class Broker:
             resumed_from=self.audit.resumed_from,
             earlier_runs=len(self.audit.previous_runs),
         )
+        self._ready = True
+        self._record_posture("start")
 
     # ------------------------------------------------------------------ audit helpers
     def _system_record(self, tool: str, reason: str, decision: str = "ALLOW", **extra) -> None:
@@ -144,6 +148,55 @@ class Broker:
                 "kavach_version": __version__,
                 **extra,
             }
+        )
+
+    def posture(self) -> dict:
+        """The enforcement settings in force, with a digest a reviewer can compare (ADR-033). The classifier is
+        identified by its pinned upstream revision and file size: hashing its 540 MB file would slow every start."""
+        bundle, model = self.policy.bundle, self.detector.classifier
+        classifier = None
+        if model is not None:
+            source = Path(self.settings.classifier_dir) / "SOURCE.txt"
+            revision = next((line.split()[1] for line in source.read_text(encoding="utf-8").splitlines()
+                             if line.startswith("revision ")), "") if source.exists() else ""  # fmt: skip
+            weights = Path(self.settings.classifier_dir) / model.model_name
+            classifier = {
+                "model": model.model_name,
+                "revision": revision,
+                "bytes": weights.stat().st_size if weights.exists() else None,
+                "threshold": self.detector.threshold,
+            }
+        fail_modes = Path(self.settings.extra.get("fail_modes", "config/fail_modes.yaml"))
+        state = {
+            "kavach_version": __version__,
+            "policy_version": bundle.version,
+            "policy_engine": bundle.engine_name,
+            "catalog_version": self.catalog.version() if self.catalog.available else None,
+            "classifier": classifier,
+            "heuristics": self.detector.heuristics,
+            "layers_off": sorted(self.settings.ablate),
+            "fail_modes_sha256": hashlib.sha256(fail_modes.read_bytes()).hexdigest()[:16]
+            if fail_modes.exists()
+            else None,
+            "rate_limits": bundle.org.get("rate_limits"),
+            "network_guard": bundle.org.get("network_guard"),
+            "tool_pins_sha256": hashlib.sha256(canonicalize(self.tooldefs.pins)).hexdigest()[:16],
+            "suspended_agents": sorted(self.suspended),
+            "audit_key_id": self.signer.key_id,
+        }
+        return state | {"digest": "sha256:" + hashlib.sha256(canonicalize(state)).hexdigest()[:16]}
+
+    def _record_posture(self, why: str) -> None:
+        if not getattr(self, "_ready", False):
+            return
+        state = self.posture()
+        off = ", ".join(state["layers_off"]) or "none"
+        self._system_record(
+            POSTURE_RECORD,
+            f"enforcement posture {state['digest']} ({why}): policy {state['policy_version']}, classifier "
+            f"{'on' if state['classifier'] else 'off'}, layers off: {off}, suspended agents: "
+            f"{', '.join(state['suspended_agents']) or 'none'}",
+            posture=state,
         )
 
     def _policy_reloaded(self, event) -> None:
@@ -166,6 +219,8 @@ class Broker:
             trigger=event.trigger,
             policy_engine=self.policy.bundle.engine_name,
         )
+        if event.ok:
+            self._record_posture("policy reload")
 
     def _note_catalog_changes(self) -> None:
         if not self.catalog.available:
@@ -289,6 +344,10 @@ class Broker:
         binding = self.bindings.check(run_id, identity.agent or "")
         if binding:
             verdict = self._forced(call, "IDENTITY.RUN_REBOUND", binding, attack=True)
+            return self._finish(call, identity, verdict, started, executed=False)
+        if call.agent in self.suspended:  # an operator's emergency stop (ADR-033)
+            reason = self.suspended[call.agent] or "no reason given"
+            verdict = self._forced(call, "AGENT.SUSPENDED", f"agent {call.agent} is suspended by an operator: {reason}")
             return self._finish(call, identity, verdict, started, executed=False)
         limited = self.limits.check(call.agent, ledger, bundle.org) if "ratelimit" not in self.settings.ablate else None
         if limited is not None:  # refused before any upstream traffic (ADR-030)
@@ -607,6 +666,8 @@ class Broker:
                     "unpinned": self.tooldefs.unpinned,
                     "flagged": sorted(self.tooldefs.flagged),
                 },
+                "suspended_agents": sorted(self.suspended),
+                "posture_digest": self.posture()["digest"],
                 "audit_records": self.audit.count,
                 "audit_log": str(self.settings.audit_log),
                 "audit_key_id": self.signer.key_id,
@@ -640,6 +701,39 @@ class Broker:
         )
         return JSONResponse({"ok": True, "pinned": len(pins)})
 
+    async def suspend_agent(self, request: Request) -> JSONResponse:
+        """POST /kavach/agents/{agent}/suspend (operator token): block every call of that agent until it is resumed;
+        signed in the audit trail and still in force after a restart (ADR-033)."""
+        return await self._set_suspended(request, suspend=True)
+
+    async def resume_agent(self, request: Request) -> JSONResponse:
+        """POST /kavach/agents/{agent}/resume (operator token): lift an emergency stop."""
+        return await self._set_suspended(request, suspend=False)
+
+    async def _set_suspended(self, request: Request, suspend: bool) -> JSONResponse:
+        if not self._admin(request):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        agent = request.path_params["agent"]
+        if not self.catalog.agent_profile(agent):
+            return JSONResponse({"error": f"unknown agent {agent!r}"}, status_code=404)
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        reason = " ".join(str(body.get("reason", "") if isinstance(body, dict) else "").split())[:300]
+        if suspend:
+            self.suspended[agent] = reason
+            self._system_record(SUSPEND_RECORD, f"an operator suspended agent {agent}: {reason or 'no reason given'}",
+                                "BLOCK", target_agent=agent, suspend_reason=reason)  # fmt: skip
+        else:
+            self.suspended.pop(agent, None)
+            self._system_record(RESUME_RECORD, f"an operator resumed agent {agent}: {reason or 'no reason given'}",
+                                target_agent=agent)  # fmt: skip
+        self._record_posture("agent suspended" if suspend else "agent resumed")
+        return JSONResponse(
+            {"ok": True, "agent": agent, "suspended": suspend, "suspended_agents": sorted(self.suspended)}
+        )
+
     def build_server(self) -> Server:
         @contextlib.asynccontextmanager
         async def lifespan(server: Server) -> AsyncIterator[dict]:
@@ -671,6 +765,8 @@ async def serve(settings: Settings) -> None:
         Route("/healthz", broker.health),
         Route("/kavach/reload", broker.reload, methods=["POST"]),
         Route("/kavach/tools/accept", broker.accept_tools, methods=["POST"]),
+        Route("/kavach/agents/{agent}/suspend", broker.suspend_agent, methods=["POST"]),
+        Route("/kavach/agents/{agent}/resume", broker.resume_agent, methods=["POST"]),
     ]
     app = server.streamable_http_app(host=settings.host, custom_starlette_routes=routes)
     broker.policy.watch()
