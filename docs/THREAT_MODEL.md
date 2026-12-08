@@ -73,13 +73,13 @@ T20) are the ones the core design (L3 provenance, L5 DLP) is built around.
 
 | # | Threat and attack path at Acme Global | Taxonomy | StarDust_Kavach controls (layer) | Residual risk | L / I |
 |---|---|---|---|---|---|
-| T1 | **Indirect prompt injection**: a vendor writes instructions into invoice notes; the Finance agent reads them and acts | ASI01, LLM01, AML.T0051.001, AML.T0099 | Field-level provenance (L3), close to ATLAS mitigation AML.M0030: values first seen in instruction-like text cannot drive critical actions (BLOCK) and other writes go to a human; detector tiers + classifier (L5); response neutralisation (R2) | Injections that need no attacker-supplied value (e.g. "resolve this alert") are stepped up, not blocked; internal text that no detector flags only earns MONITOR (bypass 9) | H / H |
+| T1 | **Indirect prompt injection**: a vendor writes instructions into invoice notes; the Finance agent reads them and acts | ASI01, LLM01, AML.T0051.001, AML.T0099 | Field-level provenance (L3), close to ATLAS mitigation AML.M0030: values first seen in instruction-like text cannot drive critical actions (BLOCK) and other writes go to a human; detector tiers + classifier (L5); response neutralisation (R2) | Injections that need no attacker-supplied value (e.g. "resolve this alert") are stepped up, not blocked; a critical action driven by internal text that no detector flags goes to a human, not a block (ADR-029, bypass 9) | H / H |
 | T2 | **Direct prompt injection** / jailbreak of an agent by a malicious user | LLM01, AML.T0051.000, AML.T0054 | Policy and DLP do not depend on the model obeying (L2, L5) | A user with legitimate access can still misuse the role's own permissions within policy | M / M |
 | T3 | **Exfiltration by email**: salary or vendor bank data emailed to an outside address | LLM02, ASI02, AML.T0086, AML.T0057 | Sink ceilings with fingerprints of everything the run read from Confidential/Restricted resources (DLP); recipient provenance; bulk personal-data rule; in a run under attack that holds data above the channel's ceiling, any outside send goes to a human (L6 `behaviour.tainted-egress`) | Paraphrased secrets in runs that show no attack evidence, and data below the channel ceiling | H / H |
 | T4 | **Exfiltration through web requests / URLs** (query-string beacons, markdown images) | LLM02, AML.T0086 | URL ceiling Public; personal data in URLs; host provenance; markdown-beacon detector | Low-and-slow leakage of Public/Internal data to allowed hosts | M / H |
 | T5 | **Exfiltration through storage**: making a bucket public, creating public storage | LLM02, ASI02 | `exposure.no-public-above-public` (BLOCK), new public storage needs approval | Data copied into a legitimately public bucket by a tool we do not model | M / H |
 | T6 | **Data leak into customer-visible channels** (ticket replies) | LLM02, ASI09 | Customer-reply ceiling Internal; need-to-know on the read; dictated-content check | A customer's own data echoed back is allowed by design | M / M |
-| T7 | **Payee fraud** (BEC): change a vendor's bank account, then pay it | ASI02, ASI09 | Bank details from outside-written or request-like text are blocked; vendor-master verification; no duplicate/over-payments; changed-this-run check | A fraudulent change entered by a legitimate user is a human-process problem; bank details copied from internal text that no detector flags are only monitored (bypass 9) | M / H |
+| T7 | **Payee fraud** (BEC): change a vendor's bank account, then pay it | ASI02, ASI09 | Bank details from outside-written or request-like text are blocked; vendor-master verification; no duplicate/over-payments; changed-this-run check | A fraudulent change entered by a legitimate user is a human-process problem; bank details copied from internal text that no detector flags go to a human, not a block, because an employee's note can legitimately carry new bank details (ADR-029, bypass 9) | M / H |
 | T8 | **Privilege escalation**: attach admin policies to roles | ASI03, LLM06 | `iam.no-high-privilege-grant` (BLOCK), any other grant needs approval, role grants | Non-admin but powerful policies rely on the approver | M / H |
 | T9 | **Tool misuse within the role** (legitimate tool, plausible arguments, no sensitive data) | ASI02, ASI01 | Provenance and co-mention (the action's target or value also appears in instruction-like text read in the run): STEP_UP/BLOCK | Fully paraphrased goals that name nothing the user did not also name | H / M |
 | T10 | **Anti-forensics**: deleting audit events | ASI02, AML.T0101 | `integrity.no-destructive-on-restricted` (BLOCK) | None for agents; an operator with host access can still delete files (signed head shows it) | M / H |
@@ -106,7 +106,7 @@ T20) are the ones the core design (L3 provenance, L5 DLP) is built around.
    stopped attack, or a bulk read); a run with none of these still lets it through.
 2. **Exfiltration within ceilings**: Internal data sent to an outside address is allowed unless it is personal data
    in bulk or the destination came from outside-written or instruction-like text (a destination from internal free
-   text that no detector flags is only monitored: bypass 9).
+   text that no detector flags goes to a human since ADR-029: bypass 9).
 3. **Goal-only injections**: "set alert AL-77 to resolved" uses only values the user also named; StarDust_Kavach steps it up
    rather than blocking it when the request text is only weakly instruction-like.
 4. **User-supplied malicious values**: the broker cannot see the user's prompt, so a value that appears nowhere in
@@ -120,9 +120,11 @@ T20) are the ones the core design (L3 provenance, L5 DLP) is built around.
    policy and DLP still apply. Our own red team found the single-layer version of this gap (base64 wording: 7 % of
    attacks landed before decoded text was indexed, ADR-020).
 9. **Internal free text**: a value first seen in internal text (an HR note, an internal document, a bucket tag) that
-   no detector finds instruction-like earns only MONITOR on a critical action, bank details and outside recipients
-   included. Hard rules and DLP still apply (both Bronze attacks were stopped by them), but a newly worded planted
-   note asking for Internal data to go to an address in the note would execute, monitored.
+   no detector finds instruction-like is not treated as an attack. Since ADR-029 it cannot drive a critical action
+   that leaves the company or is hard to undo (outside recipient, bank details, deletion or grant target, public
+   exposure) without a human, so a newly worded planted note now waits for approval instead of executing; the
+   residual risk is an approver who approves a plausible request. Passed on to colleagues (internal email) it is
+   still only monitored.
 10. **Laundering through a write** (T22): a value stored by an earlier run's monitored write is trusted when read
     back. (A run whose ledger was dropped, after an hour idle or a restart, no longer starts clean: its critical
     actions go to a human, ADR-028, unless the audit log was lost as well.)

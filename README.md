@@ -87,7 +87,9 @@ user's task would need the task text, which never reaches an MCP proxy).
   sinks (an operator may add per-resource rules in `org.yaml`; none ship).
 * **L3 Provenance**: every tool result is labelled field by field; an argument that first appeared inside
   outside-written text, or inside text a detector finds instruction-like, cannot drive a critical action without a
-  human, however the injection was worded. Internal text that no detector flags only earns monitoring.
+  human, however the injection was worded. Since ADR-029 the same holds for a value copied out of internal free
+  text (a note, a document) when the action leaves the company or is hard to undo; passed on to colleagues it is
+  monitored.
 * **L5 Detectors**: structural injection cues, the optional ML classifier, and DLP: values the run read from
   Confidential/Restricted resources may not leave through a channel whose ceiling is lower (external email,
   customer replies, URLs).

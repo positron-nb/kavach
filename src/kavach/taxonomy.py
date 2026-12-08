@@ -125,6 +125,13 @@ SIGNALS: dict[str, SignalInfo] = {
         (ASI01, LLM01),
         "Verify the value against the system of record (e.g. the vendor master or directory) before using it.",
     ),
+    "PROV.TEXT_DERIVED_CRITICAL": SignalInfo(
+        "Critical action driven by a value copied out of free text",
+        (ASI01, LLM01),
+        "Confirm the value against a system of record (vendor master, directory, asset inventory) or with its owner "
+        "before money moves, data leaves or something is deleted or granted; notes and documents are not a source "
+        "of record for bank details, outside recipients or targets.",
+    ),
     "PROV.TEXT_DERIVED_ARGUMENT": SignalInfo(
         "Argument taken from free text",
         (ASI01,),

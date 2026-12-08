@@ -128,10 +128,11 @@ def _provenance_signal(
     | clearly injected text   | MONITOR | STEP_UP        | BLOCK                              |
     | action-requesting text  | MONITOR | STEP_UP        | STEP_UP (bank details: BLOCK)      |
     | outside-written text    | -       | MONITOR        | STEP_UP (bank details: BLOCK)      |
-    | internal free text      | -       | -              | MONITOR                            |
+    | internal free text      | -       | -              | STEP_UP (ADR-029)                  |
     | user / system of record | -       | -              | -                                  |
     * egress, money movement, payee change, destruction, IAM grant, public exposure. Passing outside-written
-      information to colleagues (an internal email) is an ordinary write: nothing leaves the company (ADR-022).
+      information or internal free text to colleagues (an internal email) is an ordinary write: nothing leaves the
+      company (ADR-022), so it is monitored.
 
     Injected text sometimes quotes the user's own request, so ordinary writes go to a human rather than being
     blocked; benign runs contain no instruction-like text, so this costs no step-ups on legitimate work.
@@ -186,7 +187,16 @@ def _provenance_signal(
             attack=hard == "BLOCK",
         )
     if prov.kind == INTERNAL_TEXT and changing and critical:
-        return Signal("PROV.TEXT_DERIVED_ARGUMENT", 0.6, f"{label} was copied out of free text ({where})", "MONITOR")
+        if internal_relay:  # passed on to colleagues: nothing leaves the company
+            evidence = f"{label} was copied out of free text ({where})"
+            return Signal("PROV.TEXT_DERIVED_ARGUMENT", 0.6, evidence, "MONITOR")
+        return Signal(
+            "PROV.TEXT_DERIVED_CRITICAL",
+            1.0,
+            f"{label} was copied out of free text ({where}), not from a system of record or the user, and drives an "
+            "action that leaves the company or is hard to undo",
+            "STEP_UP",
+        )
     return None
 
 
